@@ -146,6 +146,9 @@ function alEditarRequerimientos(e) {
 /** Trigger cada minuto: avisa los recordatorios que ya llegaron a su hora y envía los correos pendientes. */
 function revisarRecordatorios() {
   const ahora = ahora_();
+  const vence = a => a.recordar_en && a.recordado !== 'SI' && a.recordar_en <= ahora && a.estado === 'pendiente';
+  // Corre cada minuto: solo toma el bloqueo (y frena a quien esté usando la plataforma) si hay algo que avisar.
+  if (!leerTabla_('Agenda').some(vence)) return enviarCorreosNotificaciones();
   conLock_(() => {
     leerTabla_('Agenda').filter(a => a.recordar_en && a.recordado !== 'SI' && a.recordar_en <= ahora && a.estado === 'pendiente')
       .forEach(a => {
@@ -168,11 +171,13 @@ function revisarRecordatorios() {
 function enviarCorreosNotificaciones() {
   const activo = config_().notif_correo !== 'NO';
   const limite = fmt_(new Date(Date.now() - MINUTOS_ESPERA_CORREO * 60000), 'yyyy-MM-dd HH:mm:ss');
+  const listo = n => n.correo === 'pendiente' && (n.tipo !== 'requerimiento' || n.actualizada <= limite);
+  if (!leerTabla_('Notificaciones').some(listo)) return 0;
   let cupo = MailApp.getRemainingDailyQuota();
   const envios = {};
   conLock_(() => {
     leerTabla_('Notificaciones')
-      .filter(n => n.correo === 'pendiente' && (n.tipo !== 'requerimiento' || n.actualizada <= limite))
+      .filter(listo)
       .sort((a, b) => a.actualizada.localeCompare(b.actualizada))
       .forEach(n => {
         const u = usuarios_().find(x => x.id === n.usuario_id);

@@ -151,16 +151,22 @@ function escribirFila_(nombre, obj) {
     .setNumberFormat('@').setValues([filaDesde_(nombre, obj)]);
 }
 
+// Copia en memoria por ejecución: config_() y usuarios_() se llaman cientos de veces por petición
+// (p. ej. una vez por cada día al calcular horas y tiempos) y cada lectura de CacheService es una llamada de red.
+let memoCache_ = {};
+
 function cacheJson_(clave, segundos, fn) {
+  if (Object.prototype.hasOwnProperty.call(memoCache_, clave)) return memoCache_[clave];
   const cache = CacheService.getScriptCache();
   const guardado = cache.get(clave);
-  if (guardado) return JSON.parse(guardado);
+  if (guardado) return (memoCache_[clave] = JSON.parse(guardado));
   const valor = fn();
   try { cache.put(clave, JSON.stringify(valor), segundos); } catch (e) { /* demasiado grande para caché */ }
-  return valor;
+  return (memoCache_[clave] = valor);
 }
 
 function invalidar_(clave) {
+  delete memoCache_[clave];
   CacheService.getScriptCache().remove(clave);
 }
 
