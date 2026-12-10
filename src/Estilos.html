@@ -470,6 +470,28 @@
   .panel { max-width: 440px; display: grid; gap: 12px; }
   .panel p { margin: 0; }
 
+  /* Informe de tareas (vista previa) */
+  .inf-filtros { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+  .inf-mas { margin: 10px 0; border: 1px solid var(--borde); border-radius: 10px; padding: 8px 12px; }
+  .inf-mas summary { cursor: pointer; font-weight: 600; }
+  .inf-checks { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; margin-top: 8px; font-size: 13.5px; }
+  .inf-checks b { width: 100%; font-size: 12px; color: var(--suave); text-transform: uppercase; letter-spacing: .04em; }
+  .inf-checks label, .inf-op { display: inline-flex; align-items: center; gap: 6px; font-weight: 400; cursor: pointer; }
+  .inf-checks input, .inf-op input { width: 16px; height: 16px; margin: 0; }
+  .inf-op { margin-top: 10px; font-size: 13.5px; }
+  .inf-acciones { display: flex; gap: 8px; justify-content: flex-end; margin: 4px 0 12px; }
+  .inf-total { background: var(--columna); border-radius: 10px; padding: 10px 14px; margin: 0 0 12px; }
+  .inf-total small { margin-left: 8px; color: var(--suave); }
+  .inf-persona { margin-bottom: 14px; }
+  .inf-cab { display: flex; align-items: center; gap: 10px; border-left: 4px solid var(--marca); padding: 2px 0 2px 10px; margin-bottom: 4px; }
+  .inf-cab > div { flex: 1; } .inf-cab small { display: block; color: var(--suave); }
+  .inf-tabla small { display: block; color: var(--suave); font-size: 12px; }
+  .inf-tabla small.ajuste { color: var(--marca); }
+  .inf-cant { width: 64px; padding: 4px 6px; text-align: right; }
+  .inf-x { white-space: nowrap; text-align: right; }
+  @media (max-width: 760px) { .inf-filtros { grid-template-columns: 1fr 1fr; } }
+
+  @page { size: A4; margin: 14mm 13mm 16mm; }
   @media print {
     body.imprimiendo > *:not(#zonaImpresion) { display: none !important; }
     body.imprimiendo #zonaImpresion { display: block; font: 11px/1.35 Arial, sans-serif; color: #000; }
@@ -478,6 +500,40 @@
     #zonaImpresion table { width: 100%; border-collapse: collapse; }
     #zonaImpresion th { background: #356854; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 10px; text-transform: none; letter-spacing: 0; }
     #zonaImpresion th, #zonaImpresion td { border: 1px solid #999; padding: 4px 5px; white-space: normal; }
+    /* Informe de tareas: línea gráfica de la plataforma */
+    body.imprimiendo #zonaImpresion.informe-pdf { font: 10.5pt/1.4 "Segoe UI", system-ui, Arial, sans-serif; color: #1f2430; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    #zonaImpresion.informe-pdf .ip-portada { background: #16181f; color: #fff; border-radius: 12px; padding: 20px 22px; display: flex; gap: 16px; align-items: center; }
+    #zonaImpresion.informe-pdf .ip-logo { width: 50px; height: 50px; border-radius: 12px; background: #e4572e; color: #fff; font-weight: 800; font-size: 19px; display: grid; place-items: center; flex: none; }
+    #zonaImpresion.informe-pdf h1 { background: none; padding: 0; margin: 0; font-size: 20pt; color: #fff; }
+    #zonaImpresion.informe-pdf .ip-portada p { margin: 4px 0 0; color: #c4c8d1; }
+    #zonaImpresion.informe-pdf .ip-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 14px 0; }
+    #zonaImpresion.informe-pdf .ip-kpis > div { background: #f4f5f7; border-radius: 12px; padding: 12px 14px; }
+    #zonaImpresion.informe-pdf .ip-kpis b { display: block; font-size: 20pt; }
+    #zonaImpresion.informe-pdf .ip-kpis span { color: #6b7280; font-size: 9pt; }
+    #zonaImpresion.informe-pdf .ip-marca b { color: #e4572e; }
+    #zonaImpresion.informe-pdf h3 { font-size: 12pt; margin: 16px 0 8px; }
+    #zonaImpresion.informe-pdf .ip-salto { break-before: page; }
+    #zonaImpresion.informe-pdf table { width: 100%; border-collapse: collapse; }
+    #zonaImpresion.informe-pdf th { background: none; color: #6b7280; text-align: left; font-size: 8pt; text-transform: uppercase; letter-spacing: .04em;
+      border: 0; border-bottom: 2px solid #e3e6eb; padding: 6px 8px; }
+    #zonaImpresion.informe-pdf td { border: 0; border-bottom: 1px solid #e3e6eb; padding: 6px 8px; vertical-align: top; }
+    #zonaImpresion.informe-pdf tr { break-inside: avoid; }
+    #zonaImpresion.informe-pdf td small { display: block; color: #6b7280; font-size: 8.5pt; }
+    #zonaImpresion.informe-pdf .ip-ajuste { color: #b8401f; }
+    #zonaImpresion.informe-pdf .ip-fuente { font-style: italic; }
+    #zonaImpresion.informe-pdf .num { text-align: right; white-space: nowrap; }
+    #zonaImpresion.informe-pdf tfoot td { font-weight: 700; border-bottom: 0; border-top: 2px solid #1f2430; }
+    #zonaImpresion.informe-pdf .ip-barra { width: 34%; }
+    #zonaImpresion.informe-pdf .ip-barra span { display: block; height: 10px; border-radius: 5px; background: #e4572e; }
+    #zonaImpresion.informe-pdf .ip-persona { break-inside: avoid; margin-top: 18px; }
+    #zonaImpresion.informe-pdf .ip-cab { display: flex; align-items: center; gap: 10px; border-left: 4px solid #e4572e; padding: 4px 0 4px 12px; margin-bottom: 6px; }
+    #zonaImpresion.informe-pdf .ip-cab > div:first-child { flex: 1; }
+    #zonaImpresion.informe-pdf h2 { margin: 0; font-size: 14pt; }
+    #zonaImpresion.informe-pdf .ip-cab p { margin: 0; color: #6b7280; font-size: 9pt; }
+    #zonaImpresion.informe-pdf .ip-kp { text-align: center; font-size: 8pt; color: #6b7280; background: #f4f5f7; border-radius: 8px; padding: 4px 12px; }
+    #zonaImpresion.informe-pdf .ip-kp b { display: block; font-size: 15pt; color: #1f2430; }
+    #zonaImpresion.informe-pdf .ip-kp.ip-marca b { color: #e4572e; }
+    #zonaImpresion.informe-pdf .ip-pie { margin-top: 20px; color: #6b7280; font-size: 8.5pt; text-align: center; }
     #zonaImpresion .caja { display: inline-block; width: 13px; height: 13px; border: 1.5px solid #000; }
     #zonaImpresion .firmas { margin-top: 28px; display: flex; justify-content: space-between; gap: 20px; }
     #zonaImpresion .firmas span { flex: 1; border-top: 1px solid #000; padding-top: 3px; text-align: center; }

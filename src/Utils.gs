@@ -44,6 +44,8 @@ const ESQUEMA = {
   // Checklist del día por prioridad (admin y coordinación). usuario_id = dueño de la lista.
   Pendientes: ['id', 'usuario_id', 'fecha', 'titulo', 'detalle', 'prioridad', 'hecho', 'creado_por', 'creado', 'actualizado',
     'completado', 'agenda_id', 'estado', 'fecha_original'],
+  // Piezas extra para el informe de tareas (trabajo hecho fuera de la plataforma).
+  Informe_extras: ['id', 'fecha', 'usuario_id', 'titulo', 'marca', 'cantidad', 'nota', 'creado_por', 'creado', 'estado'],
   Config: ['clave', 'valor', 'descripcion'],
   Log: ['fecha_hora', 'usuario', 'accion', 'id_afectado', 'detalle']
 };

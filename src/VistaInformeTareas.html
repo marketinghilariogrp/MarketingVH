@@ -1,0 +1,177 @@
+<script>
+  // Informe de tareas en PDF (admin y coordinación): filtros, vista previa editable, piezas extra e impresión.
+  // El PDF se genera con el diálogo de impresión del navegador («Guardar como PDF»). Ver InformeTareas.gs.
+  const RI = { d: null, quitados: new Set(), cant: {}, locales: {}, n: 0 };
+  const ESTADO_INF = { pendiente: 'Pendiente', en_progreso: 'En progreso', pausada: 'En pausa', revision: 'En revisión',
+    aprobada: 'Aprobado', realizado: 'Realizado' };
+
+  function abrirInformeTareas() {
+    const personas = S.usuarios.filter(u => u.rol !== 'admin');
+    const desde = S.hoy.slice(0, 8) + '01';
+    const { form } = modal('Informe de tareas (PDF)', `
+      <div class="inf-filtros">
+        <label>Desde<input type="date" name="desde" value="${desde}" required></label>
+        <label>Hasta<input type="date" name="hasta" value="${S.hoy}" required></label>
+        <label>Incluir<select name="incluir">${opciones([['todas', 'Todas las tareas asignadas'], ['aprobadas', 'Solo las aprobadas']], 'todas')}</select></label>
+        <label>Estado en el PDF<select name="estadoPdf">${opciones([['final', 'Aprobado / Realizado'], ['real', 'Estado real'], ['ocultar', 'No mostrar']], 'final')}</select></label>
+        <label>Piezas por título genérico<input type="number" name="estimado" min="1" max="20" value="4" title="Ej.: «CLIPS NEXO» cuenta como 4 piezas"></label>
+      </div>
+      <details class="inf-mas" open><summary>Personas y marcas</summary>
+        <div class="inf-checks"><b>Personas</b>${personas.map(u => `<label><input type="checkbox" name="p" value="${esc(u.id)}" checked>${esc(u.nombre)}</label>`).join('')}</div>
+        <div class="inf-checks"><b>Marcas</b>${S.cfg.marcas.map(m => `<label><input type="checkbox" name="m" value="${esc(m)}" checked>${esc(m)}</label>`).join('')}</div>
+        <label class="inf-op"><input type="checkbox" name="contar" checked> Contar varias piezas cuando una tarea enlaza varios guiones o tiene un título genérico</label>
+      </details>
+      <div class="inf-acciones"><button type="button" class="btn" id="infVer">Ver informe</button>
+        <button type="button" class="btn primario" id="infPdf" disabled>Descargar PDF</button></div>
+      <div id="infVista"><p class="sub">Elige el rango y pulsa «Ver informe». Podrás corregir cantidades, quitar filas y sumar piezas extra antes de descargar.</p></div>`,
+      null, 'Cerrar', false, true);
+    form.classList.add('muy-ancho');
+    const filtros = () => {
+      const fd = new FormData(form);
+      const p = fd.getAll('p'), m = fd.getAll('m');
+      return { desde: fd.get('desde'), hasta: fd.get('hasta'), soloAprobadas: fd.get('incluir') === 'aprobadas',
+        estimado: Number(fd.get('estimado')) || 4, contarPiezas: !!fd.get('contar'), estadoPdf: fd.get('estadoPdf'),
+        personas: p.length === personas.length ? [] : p, marcas: m.length === S.cfg.marcas.length ? [] : m };
+    };
+    $('#infVer', form).onclick = async e => {
+      const f = filtros();
+      if (!f.desde || !f.hasta || f.desde > f.hasta) return aviso('Revisa el rango de fechas.', 'error');
+      e.target.disabled = true;
+      try {
+        RI.d = await api('getInformeTareas', f);
+        RI.f = f; RI.quitados = new Set(); RI.cant = {}; RI.locales = {};
+        pintarVistaInforme(form);
+        $('#infPdf', form).disabled = false;
+      } catch (err) { aviso(err.message, 'error'); }
+      e.target.disabled = false;
+    };
+    $('#infPdf', form).onclick = () => { RI.f.estadoPdf = new FormData(form).get('estadoPdf'); imprimirInformeTareas(); };
+  }
+
+  /** Personas con sus filas vigentes (sin las quitadas, con las cantidades corregidas y las piezas extra). */
+  function datosInforme() {
+    return RI.d.personas.map(p => {
+      const items = p.items.concat(RI.locales[p.id] || []).filter(it => !RI.quitados.has(it.k))
+        .map(it => {
+          if (RI.cant[it.k] === undefined || RI.cant[it.k] === it.cant) return it;
+          const n = RI.cant[it.k];
+          return Object.assign({}, it, { cant: n, regla: n > 1 ? n + ' piezas' : '' });
+        });
+      return Object.assign({}, p, { items, tareas: items.length, piezas: items.reduce((s, it) => s + (Number(it.cant) || 0), 0) });
+    }).filter(p => p.items.length);
+  }
+
+  function pintarVistaInforme(form) {
+    const ps = datosInforme();
+    const tot = ps.reduce((s, p) => s + p.piezas, 0);
+    const v = $('#infVista', form);
+    v.innerHTML = `<p class="inf-total"><b>${ps.length}</b> personas · <b>${ps.reduce((s, p) => s + p.tareas, 0)}</b> tareas · <b>${tot}</b> piezas
+        <small>Del ${fmtFecha(RI.d.desde)} al ${fmtFecha(RI.d.hasta)}</small></p>
+      ${RI.d.personas.map(p => {
+        const q = ps.find(x => x.id === p.id) || { items: [], tareas: 0, piezas: 0 };
+        return `<section class="inf-persona">
+          <div class="inf-cab"><div><b>${esc(p.nombre)}</b><small>${esc(p.area)}</small></div>
+            <span class="sub">${q.tareas} tareas · <b>${q.piezas}</b> piezas</span>
+            <button type="button" class="btn mini" data-extra="${esc(p.id)}">+ Pieza extra</button></div>
+          <div class="tabla-caja plana"><table class="inf-tabla"><thead><tr><th>Fecha</th><th>Marca</th><th>Título</th><th>Estado</th><th class="num">Cant.</th><th></th></tr></thead>
+          <tbody>${q.items.map(it => `<tr data-k="${esc(it.k)}">
+            <td>${it.fecha ? fmtFecha(it.fecha).slice(0, 5) : '—'}</td><td>${esc(it.marca || '—')}</td>
+            <td>${esc(it.titulo)}${it.tipo !== 'tarea' ? ' <span class="etiqueta">Extra</span>' : ''}${it.regla ? `<small class="ajuste">↳ ${esc(it.regla)}</small>` : ''}${it.tipo !== 'tarea' && it.nota ? `<small>${esc(it.nota)}</small>` : ''}</td>
+            <td>${esc(ESTADO_INF[it.estado] || it.estado)}</td>
+            <td class="num"><input class="inf-cant" type="number" min="0" max="999" value="${esc(it.cant)}" aria-label="Cantidad"></td>
+            <td class="inf-x">${it.tipo === 'extra' && it.id ? `<button type="button" class="btn-ico" data-borrar="${esc(it.id)}" title="Eliminar pieza extra guardada">🗑</button>` : ''}
+              <button type="button" class="btn-ico" data-quitar title="Quitar de este informe">×</button></td></tr>`).join('')
+            || '<tr><td colspan="6" class="vacio">Sin tareas en el rango.</td></tr>'}</tbody></table></div></section>`;
+      }).join('') || '<p class="vacio">No hay tareas en ese rango con esos filtros.</p>'}`;
+    v.onchange = e => {
+      if (!e.target.classList.contains('inf-cant')) return;
+      RI.cant[e.target.closest('tr').dataset.k] = Math.max(0, Number(e.target.value) || 0);
+      pintarVistaInforme(form);
+    };
+    v.onclick = async e => {
+      const ex = e.target.closest('[data-extra]');
+      if (ex) return formExtraInforme(ex.dataset.extra, form);
+      const tr = e.target.closest('tr[data-k]');
+      if (!tr) return;
+      if (e.target.closest('[data-quitar]')) { RI.quitados.add(tr.dataset.k); return pintarVistaInforme(form); }
+      const b = e.target.closest('[data-borrar]');
+      if (b && await confirmar('¿Eliminar esta pieza extra? Dejará de sumarse en todos los informes.', 'Eliminar')) {
+        try {
+          await api('eliminarExtraInforme', b.dataset.borrar);
+          RI.d.personas.forEach(p => { p.items = p.items.filter(it => it.id !== b.dataset.borrar); });
+          pintarVistaInforme(form);
+        } catch (err) { aviso(err.message, 'error'); }
+      }
+    };
+  }
+
+  function formExtraInforme(usuarioId, formInforme) {
+    const p = RI.d.personas.find(x => x.id === usuarioId);
+    modal(`Pieza extra · ${p.nombre}`, `
+      <p class="sub">Trabajo hecho fuera de la plataforma (Excel de requerimientos, pedidos de palabra…).</p>
+      <label>¿Qué se hizo?<input name="titulo" maxlength="200" required placeholder="Ej.: Flyer sorteo VyC"></label>
+      <div class="dos">
+        <label>Fecha<input type="date" name="fecha" value="${esc(RI.d.hasta)}" min="${esc(RI.d.desde)}" max="${esc(RI.d.hasta)}" required></label>
+        <label>Cantidad de piezas<input type="number" name="cantidad" min="1" max="999" value="1" required></label>
+      </div>
+      <div class="dos">
+        <label>Marca<select name="marca">${opciones(S.cfg.marcas, '', '—')}</select></label>
+        <label>Nota (opcional)<input name="nota" maxlength="200" placeholder="Ej.: Excel de requerimientos (Nexo)"></label>
+      </div>
+      <label class="inf-op"><input type="checkbox" name="guardar" checked> Guardar para que se sume también en futuros informes</label>`,
+      async f => {
+        let it;
+        if (f.guardar) it = await api('guardarExtraInforme', Object.assign({ usuario_id: usuarioId }, f));
+        else it = { k: 'l' + (++RI.n), tipo: 'local', fecha: f.fecha, marca: f.marca, titulo: f.titulo.trim(), estado: 'realizado',
+          cant: Math.max(1, Number(f.cantidad) || 1), regla: Number(f.cantidad) > 1 ? f.cantidad + ' piezas' : '', nota: f.nota || 'Pieza extra' };
+        if (f.guardar) p.items.push(it); else (RI.locales[usuarioId] = RI.locales[usuarioId] || []).push(it);
+        pintarVistaInforme(formInforme);
+        aviso('Pieza extra agregada');
+      }, 'Agregar');
+  }
+
+  /** PDF con la línea gráfica de la plataforma (se guarda desde el diálogo de impresión). */
+  function imprimirInformeTareas() {
+    const ps = datosInforme();
+    if (!ps.length) return aviso('El informe está vacío.', 'error');
+    const tareas = ps.reduce((s, p) => s + p.tareas, 0), piezas = ps.reduce((s, p) => s + p.piezas, 0);
+    const max = Math.max(...ps.map(p => p.piezas), 1);
+    const modo = RI.f.estadoPdf;
+    const estado = it => (modo === 'final' ? (it.tipo === 'tarea' ? 'Aprobado' : 'Realizado') : ESTADO_INF[it.estado] || it.estado);
+    const fechaLarga = f => `${Number(f.slice(8))} de ${MESES[Number(f.slice(5, 7)) - 1].toLowerCase()} de ${f.slice(0, 4)}`;
+    const z = $('#zonaImpresion');
+    z.className = 'informe-pdf';
+    z.innerHTML = `
+      <header class="ip-portada"><div class="ip-logo">VH</div><div><h1>Informe de tareas asignadas</h1>
+        <p>Equipo de marketing · Del ${fechaLarga(RI.d.desde)} al ${fechaLarga(RI.d.hasta)}</p></div></header>
+      <div class="ip-kpis"><div><b>${ps.length}</b><span>personas</span></div><div><b>${tareas}</b><span>tareas en total</span></div>
+        <div class="ip-marca"><b>${piezas}</b><span>piezas contabilizadas</span></div></div>
+      <h3>Resumen por persona</h3>
+      <table><thead><tr><th>Persona</th><th class="num">Tareas</th><th class="num">Piezas</th><th></th></tr></thead>
+        <tbody>${ps.map(p => `<tr><td><b>${esc(p.nombre)}</b><small>${esc(p.area)}</small></td><td class="num">${p.tareas}</td>
+          <td class="num"><b>${p.piezas}</b></td><td class="ip-barra"><span style="width:${p.piezas / max * 100}%"></span></td></tr>`).join('')}</tbody>
+        <tfoot><tr><td>Total</td><td class="num">${tareas}</td><td class="num">${piezas}</td><td></td></tr></tfoot></table>
+      <h3 class="ip-salto">Detalle por persona</h3>
+      ${ps.map(p => `<section class="ip-persona">
+        <div class="ip-cab"><div><h2>${esc(p.nombre)}</h2><p>${esc(p.area)}</p></div>
+          <div class="ip-kp"><b>${p.tareas}</b>tareas</div><div class="ip-kp ip-marca"><b>${p.piezas}</b>piezas</div></div>
+        <table><thead><tr><th class="num">#</th><th>Fecha</th><th>Marca</th><th>Título de la tarea</th>${modo !== 'ocultar' ? '<th>Estado</th>' : ''}<th class="num">Cant.</th></tr></thead>
+        <tbody>${p.items.map((it, i) => `<tr><td class="num">${i + 1}</td><td>${it.fecha ? fmtFecha(it.fecha).slice(0, 5) : '—'}</td><td>${esc(it.marca || '—')}</td>
+          <td>${esc(it.titulo)}${it.regla ? `<small class="ip-ajuste">↳ ${esc(it.regla)}</small>` : ''}${it.tipo !== 'tarea' && it.nota ? `<small class="ip-fuente">${esc(it.nota)}</small>` : ''}</td>
+          ${modo !== 'ocultar' ? `<td>${esc(estado(it))}</td>` : ''}<td class="num">${esc(it.cant)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td colspan="${modo !== 'ocultar' ? 5 : 4}">Total</td><td class="num">${p.piezas}</td></tr></tfoot></table></section>`).join('')}
+      <p class="ip-pie">MarketingVH · VH Holding · Generado el ${fmtFecha(S.hoy)}</p>`;
+    const titulo = document.title;
+    document.title = `Informe de tareas ${fmtFecha(RI.d.desde).replace(/\//g, '-')} al ${fmtFecha(RI.d.hasta).replace(/\//g, '-')}`;
+    document.body.classList.add('imprimiendo');
+    const limpiar = () => {
+      document.body.classList.remove('imprimiendo');
+      document.title = titulo;
+      z.className = '';
+      window.removeEventListener('afterprint', limpiar);
+    };
+    window.addEventListener('afterprint', limpiar);
+    window.print();
+    setTimeout(limpiar, 1500);
+  }
+</script>

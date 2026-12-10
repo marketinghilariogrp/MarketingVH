@@ -52,3 +52,6 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - Otros calendarios (OtrosCalendarios.gs): Calendario → «Otros calendarios» lee con CalendarApp los calendarios suscritos de
   marketing@hilariogrp.com listados en Config.calendarios_externos (solo admin/coordinación, solo lectura, caché 5 min).
   Las casillas de qué calendarios ver se guardan en localStorage. Requiere el scope de Calendar (autorizarCalendarios).
+- Informe de tareas PDF (InformeTareas.gs, VistaInformeTareas.html; botón en Histórico de tareas, solo gestores): por fecha de
+  asignación, varias piezas si la descripción enlaza varios documentos o el título es genérico en plural; piezas extra en la hoja
+  Informe_extras. El PDF se imprime desde #zonaImpresion.informe-pdf (diálogo «Guardar como PDF»).

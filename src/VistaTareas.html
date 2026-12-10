@@ -337,6 +337,7 @@
             ${esGestor() ? `<select id="hPersona" aria-label="Persona">${opcionesPersonas(persona, 'Todo el equipo')}</select>` : ''}
             <select id="hMarca" aria-label="Marca">${opciones(S.cfg.marcas, marca, 'Todas las marcas')}</select>
           </div>
+          ${esGestor() ? '<button class="btn primario" id="bInformePdf">📄 Informe de tareas (PDF)</button>' : ''}
         </div>
         <p class="sub">Tareas aprobadas en el rango (por fecha de aprobación). Peso de producción: alta 3 · media 2 · baja 1.</p>
         ${esGestor() && !persona ? `<section class="card sin-pad"><div class="cab-card pad"><h3>Producción por persona</h3></div>
@@ -363,6 +364,7 @@
       $('#hDesde').onchange = e => { S.desdeHist = e.target.value; repintar(); };
       $('#hHasta').onchange = e => { S.hastaHist = e.target.value; repintar(); };
       $('#hMarca').onchange = e => { S.marcaHist = e.target.value; repintar(); };
+      if ($('#bInformePdf')) $('#bInformePdf').onclick = abrirInformeTareas;
       if ($('#hPersona')) $('#hPersona').onchange = e => { S.personaHist = e.target.value; repintar(); };
       $('#vista').onclick = e => {
         const bh = e.target.closest('[data-hist]');
