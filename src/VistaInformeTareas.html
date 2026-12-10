@@ -162,7 +162,7 @@
         <tfoot><tr><td colspan="${modo !== 'ocultar' ? 5 : 4}">Total</td><td class="num">${p.piezas}</td></tr></tfoot></table></section>`).join('')}
       <p class="ip-pie">MarketingVH · VH Holding · Generado el ${fmtFecha(S.hoy)}</p>`;
     const titulo = document.title;
-    document.title = `Informe de tareas ${fmtFecha(RI.d.desde).replace(/\//g, '-')} al ${fmtFecha(RI.d.hasta).replace(/\//g, '-')}`;
+    document.title = `Informe de tareas ${fmtFecha(RI.d.desde).split('/').join('-')} al ${fmtFecha(RI.d.hasta).split('/').join('-')}`;
     document.body.classList.add('imprimiendo');
     const limpiar = () => {
       document.body.classList.remove('imprimiendo');

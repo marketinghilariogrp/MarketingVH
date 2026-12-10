@@ -55,3 +55,6 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - Informe de tareas PDF (InformeTareas.gs, VistaInformeTareas.html; botón en Histórico de tareas, solo gestores): por fecha de
   asignación, varias piezas si la descripción enlaza varios documentos o el título es genérico en plural; piezas extra en la hoja
   Informe_extras. El PDF se imprime desde #zonaImpresion.informe-pdf (diálogo «Guardar como PDF»).
+- OJO HtmlService: al servir la página altera algunos regex como `/\//g` dentro de template literals (rompió todo un <script>).
+  Evitarlos (usar split/join). Tras publicar, verificar la página servida: descargar /exec, decodificar userHtml y
+  pasar cada <script> por `node --check`.
