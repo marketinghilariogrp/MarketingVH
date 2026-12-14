@@ -222,7 +222,7 @@
         g && ['redes', 'Redes sociales'],
         g && ['informes', 'Informes']
       ]],
-      ['Oficina IA', [S.cfg.oficina && ['oficina', 'Oficina virtual'], S.cfg.oficina && ['oficina3d', 'Oficina 3D'], S.cfg.oficina && ['jefeia', 'Chat con el Jefe IA'], S.cfg.oficina && ['auditoria', 'Auditoría de redes'], S.cfg.oficina && ['aprobaciones', 'Aprobaciones']]],
+      ['Oficina IA', [S.cfg.oficina && ['oficina', 'Oficina virtual'], S.cfg.oficina && ['oficina3d', 'Oficina en vivo'], S.cfg.oficina && ['jefeia', 'Chat con el Jefe IA'], S.cfg.oficina && ['auditoria', 'Auditoría de redes'], S.cfg.oficina && ['aprobaciones', 'Aprobaciones']]],
       ['Administración', [g && ['equipo', 'Equipo'], r === 'admin' && ['usuarios', 'Usuarios']]]
     ].map(([grupo, items]) => [grupo, items.filter(Boolean)]).filter(([, items]) => items.length);
   }

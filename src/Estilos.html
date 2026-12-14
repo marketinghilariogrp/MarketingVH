@@ -683,6 +683,13 @@
   .o3-detalle { white-space: pre-line; font-size: 13px; color: var(--suave); }
   .o3-chat { position: absolute; right: 12px; top: 52px; bottom: 34px; width: min(420px, calc(100% - 24px)); background: var(--panel); color: var(--texto); border-radius: var(--radio); box-shadow: 0 10px 30px rgba(0,0,0,.35); padding: 10px 12px; display: flex; flex-direction: column; }
   .o3-chat[hidden] { display: none; }
+  .o3-pixel { background: #1a231e; cursor: grab; }
+  .o3-pixel canvas { image-rendering: pixelated; }
+  .o3-modo { display: inline-flex; }
+  .o3-modo .btn { border-radius: 0; }
+  .o3-modo .btn:first-child { border-radius: 8px 0 0 8px; }
+  .o3-modo .btn:last-child { border-radius: 0 8px 8px 0; }
+  .o3-modo .btn.activo { background: var(--marca); color: #fff; border-color: var(--marca); }
   .o3-chat .o3-cerrar { position: absolute; right: 8px; top: 6px; z-index: 1; }
   .o3-chat > div { flex: 1; min-height: 0; display: flex; flex-direction: column; }
   .jc-pantalla { height: calc(100vh - 120px); min-height: 420px; max-width: 860px; background: var(--panel); border-radius: var(--radio); box-shadow: var(--sombra); padding: 12px 16px; display: flex; flex-direction: column; }

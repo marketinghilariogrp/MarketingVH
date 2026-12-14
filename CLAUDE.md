@@ -68,7 +68,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.
   Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
   exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
-- Oficina 3D (VistaOficina3D.html, menú Oficina IA → Oficina 3D o botón «Ver en 3D»): three.js r128 desde cdnjs, usa getOficina
+- Oficina en vivo (VistaOficina3D.html, menú Oficina IA → Oficina en vivo): modo Pixel (canvas 2D desde arriba, por defecto; montarOficinaPixel)
+  y modo 3D (localStorage vh_oficina_modo); el 3D usa three.js r128 desde cdnjs. Ambos usan getOficina
   (mismos permisos que la oficina). Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z).
   Áreas: Oficina de Jeff (Jefferson usa la cuenta admin; su avatar es el usuario Jefferson), oficina del Jefe IA, sala de reuniones,
   coworking de agentes y coworking del equipo. Clic en el Jefe IA (o «Hablar con el Jefe IA») abre el chat.
