@@ -17,7 +17,10 @@ const AGENTES_EJECUTAN = {
   auditar_historias: ['auditor', 'auditoria_historias', () => auditarHistorias_(hoy_())],
   auditar_publicaciones: ['auditor', 'auditoria_publicaciones', () => auditarPublicaciones_(hoy_())],
   analizar_metricas: ['analista', 'analisis', () => analizarMetricas_()],
-  planificar_dia: ['planificador', 'planificacion', () => planificacionDiaria_(hoy_())]
+  planificar_dia: ['planificador', 'planificacion', () => planificacionDiaria_(hoy_())],
+  // Solo desde la bandeja de encargos: marca = la marca; instruccion puede traer «desde AAAA-MM-DD» (por defecto, el 1 del mes).
+  exportar_publicaciones: ['auditor', 'exportar_publicaciones', enc => exportarPublicaciones_((enc || {}).marca,
+    ((String((enc || {}).instruccion || '').match(/desde (\d{4}-\d{2}-\d{2})/) || [])[1]))]
 };
 
 /* ---------- Bandeja de encargos (sin costo: los escribe Claude desde el proyecto con el conector de Sheets) ---------- */
@@ -43,7 +46,7 @@ function procesarEncargos_() {
   if (!agente) { estado = 'error'; resultado = 'Agente no encontrado: ' + enc.agente_id; }
   else if (ej && ej[0] !== enc.agente_id) { estado = 'error'; resultado = 'La acción ' + enc.accion + ' corresponde al agente ' + ej[0] + '.'; }
   else if (ej) {
-    const r = registrarCorrida_(ej[1], ej[2]);
+    const r = registrarCorrida_(ej[1], () => ej[2](enc));
     estado = r.estado === 'error' ? 'error' : 'hecho';
     resultado = String(r.detalle || r.estado);
   } else {

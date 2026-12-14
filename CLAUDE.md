@@ -86,3 +86,6 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   creado_por = Claude). procesarEncargos_ (cada minuto) ejecuta auditar_historias / auditar_publicaciones (auditor),
   analizar_metricas (analista), planificar_dia (planificador); sin acción solo se anota. Las ideas de creativo/tendencias las
   escribe Claude directo en Hallazgos (agente_id, tipo idea/tendencia, estado nuevo). Sin llave, la pantalla del chat muestra los encargos.
+- Exportar publicaciones (exportarPublicaciones_ en Auditoria.gs): encargo auditor / exportar_publicaciones, marca y «desde AAAA-MM-DD»
+  en instruccion; escribe en la hoja Exportaciones (IG por API o Business Discovery, FB por API; historias no). marcarLectura_ deja
+  ultima_lectura en Redes_cuentas tanto en historias como en publicaciones.

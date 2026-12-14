@@ -237,6 +237,46 @@ function guardarResumen_(fila) {
   else { fila.id = uuid_(); agregarFila_('Auditoria_resumen', fila); }
 }
 
+/** Deja en Redes_cuentas cuándo se leyó la cuenta y con qué resultado. Llamar dentro de conLock_. */
+function marcarLectura_(c, r) {
+  c.ultima_lectura = ahora_();
+  c.estado_lectura = r.estado === 'ok' ? 'OK' : (r.estado === 'manual' ? 'Manual' : 'No verificable') + (r.motivo ? ': ' + r.motivo : '');
+  const fresca = leerTabla_('Redes_cuentas').find(x => x.id === c.id);
+  if (fresca) { fresca.ultima_lectura = c.ultima_lectura; fresca.estado_lectura = c.estado_lectura.slice(0, 300); escribirFila_('Redes_cuentas', fresca); }
+}
+
+/**
+ * Exporta a la hoja Exportaciones todo lo publicado por una marca desde una fecha (posts, reels, carruseles).
+ * Instagram propio por API, Instagram público por Business Discovery y Facebook por API. Las historias de
+ * cuentas sin acceso no se pueden leer (quedan fuera). Devuelve { estado, detalle } para registrarCorrida_.
+ */
+function exportarPublicaciones_(marca, desde) {
+  const marcas = lista_('marcas');
+  if (marcas.indexOf(marca) < 0) return { estado: 'error', detalle: 'Marca no válida: ' + marca };
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(desde || '')) desde = hoy_().slice(0, 8) + '01';
+  const leer = (fn) => { try { return fn(100); } catch (e) { return fn(25); } };
+  const filas = [];
+  const notas = [];
+  const exp = uuid_();
+  cuentasActivas_().filter(c => c.marca === marca).forEach(c => {
+    let piezas = null;
+    try {
+      if (c.red === 'Instagram' && c.fuente === 'api' && c.plataforma_id) piezas = leer(n => mediaIG_(c.plataforma_id, n));
+      else if (c.red === 'Instagram' && c.fuente === 'publica') piezas = leer(n => mediaPublicaIG_(c.usuario, n));
+      else if (c.red === 'Facebook' && c.fuente === 'api' && c.plataforma_id) piezas = publicacionesFB_(c.plataforma_id);
+    } catch (e) { notas.push(c.red + ': ' + e.message); return; }
+    if (!piezas) { notas.push(c.red + ': sin conexión automática'); return; }
+    piezas.filter(p => p.publicado_en && p.publicado_en.slice(0, 10) >= desde).forEach(p => filas.push({
+      id: uuid_(), exportacion: exp, generado: ahora_(), marca: marca, red: c.red, cuenta: c.usuario, publicado_en: p.publicado_en,
+      tipo: p.tipo, enlace: p.enlace, texto: p.texto, me_gusta: p.me_gusta == null ? '' : String(p.me_gusta),
+      comentarios: p.comentarios == null ? '' : String(p.comentarios) }));
+  });
+  filas.sort((a, b) => a.publicado_en.localeCompare(b.publicado_en));
+  conLock_(() => agregarFilas_('Exportaciones', filas));
+  return { estado: notas.length ? 'parcial' : 'ok',
+    detalle: filas.length + ' publicaciones de ' + marca + ' desde ' + desde + ' (exportación ' + exp + ')' + (notas.length ? ' · ' + notas.join(' · ') : '') };
+}
+
 function cuentasActivas_() {
   return leerTabla_('Redes_cuentas').filter(c => c.activo === 'SI');
 }
@@ -258,10 +298,7 @@ function auditarHistorias_(fecha) {
   conLock_(() => {
     lecturas.forEach(({ c, r }) => {
       if (r.estado === 'ok') guardarPiezas_(c, r.piezas, fecha);
-      c.ultima_lectura = ahora;
-      c.estado_lectura = r.estado === 'ok' ? 'OK' : (r.estado === 'manual' ? 'Manual' : 'No verificable') + (r.motivo ? ': ' + r.motivo : '');
-      const fresca = leerTabla_('Redes_cuentas').find(x => x.id === c.id);
-      if (fresca) { fresca.ultima_lectura = c.ultima_lectura; fresca.estado_lectura = c.estado_lectura.slice(0, 300); escribirFila_('Redes_cuentas', fresca); }
+      marcarLectura_(c, r);
     });
     const items = itemsDelDia_(fecha).filter(x => x.tipo === 'Historia');
     lecturas.forEach(({ c, r }) => {
@@ -352,6 +389,7 @@ function auditarPublicaciones_(fecha) {
     marcas.forEach(marca => {
       const deMarca = lecturas.filter(l => l.c.marca === marca);
       deMarca.forEach(({ c, r }) => {
+        marcarLectura_(c, r);
         const propias = items.filter(x => x.cuenta_id === c.id);
         const orig = propias.filter(x => x.pieza !== 'distribuida').length;
         let estado = ESTADOS_AUDITORIA.informativo;

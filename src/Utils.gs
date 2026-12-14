@@ -73,6 +73,8 @@ const ESQUEMA = {
   // Bandeja de encargos del Jefe IA (también los escribe Claude desde el proyecto con el conector de Sheets).
   // estado: pendiente → en_curso → hecho | error. Lo ejecuta procesarEncargos_ (cada minuto, dentro de revisarRecordatorios).
   Encargos: ['id', 'fecha', 'agente_id', 'accion', 'instruccion', 'marca', 'estado', 'resultado', 'creado_por', 'fin'],
+  // Publicaciones exportadas por el auditor (encargo exportar_publicaciones) para informes.
+  Exportaciones: ['id', 'exportacion', 'generado', 'marca', 'red', 'cuenta', 'publicado_en', 'tipo', 'enlace', 'texto', 'me_gusta', 'comentarios'],
   Config: ['clave', 'valor', 'descripcion'],
   Log: ['fecha_hora', 'usuario', 'accion', 'id_afectado', 'detalle']
 };
