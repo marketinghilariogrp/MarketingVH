@@ -145,6 +145,8 @@ function alEditarRequerimientos(e) {
 
 /** Trigger cada minuto: avisa los recordatorios que ya llegaron a su hora y envía los correos pendientes. */
 function revisarRecordatorios() {
+  // Tareas de la oficina a hora exacta (auditorías, análisis, reporte). Una falla no frena los recordatorios.
+  try { tareasProgramadas_(); } catch (e) { console.log('Tareas programadas: ' + e.message); }
   const ahora = ahora_();
   const vence = a => a.recordar_en && a.recordado !== 'SI' && a.recordar_en <= ahora && a.estado === 'pendiente';
   // Corre cada minuto: solo toma el bloqueo (y frena a quien esté usando la plataforma) si hay algo que avisar.

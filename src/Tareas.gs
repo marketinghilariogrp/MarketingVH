@@ -5,6 +5,10 @@
  */
 
 const PRIORIDADES = ['alta', 'media', 'baja'];
+// Estados que ya pasaron la aprobación (cuentan en producción y van al histórico).
+const APROBADAS = ['aprobada', 'programada', 'publicada'];
+const esAprobada_ = estado => APROBADAS.indexOf(estado) >= 0;
+const EDITABLES = ['pendiente', 'en_progreso', 'pausada', 'correcciones', 'revision'];
 
 // quien: responsable = la persona asignada o un gestor; gestor = admin o coordinador;
 // aprobador = admin o coordinador con permiso en Config; admin = solo admin.
@@ -25,9 +29,23 @@ const TRANSICIONES = {
   ],
   revision: [
     { a: 'aprobada', quien: 'aprobador', etiqueta: 'Aprobar' },
-    { a: 'en_progreso', quien: 'gestor', etiqueta: 'Devolver', nota: true, motivo: 'Escribe el motivo de la devolución.' }
+    { a: 'correcciones', quien: 'gestor', etiqueta: 'Pedir correcciones', nota: true, motivo: 'Escribe qué hay que corregir.' }
+  ],
+  correcciones: [
+    { a: 'en_progreso', quien: 'responsable', etiqueta: 'Empezar correcciones' },
+    { a: 'revision', quien: 'responsable', etiqueta: 'Enviar corregida' },
+    { a: 'cancelada', quien: 'gestor', etiqueta: 'Cancelar', confirmar: true }
   ],
   aprobada: [
+    { a: 'programada', quien: 'responsable', etiqueta: 'Marcar programada' },
+    { a: 'publicada', quien: 'responsable', etiqueta: 'Marcar publicada' },
+    { a: 'revision', quien: 'admin', etiqueta: 'Reabrir', nota: true, motivo: 'Escribe el motivo para reabrir.' }
+  ],
+  programada: [
+    { a: 'publicada', quien: 'responsable', etiqueta: 'Marcar publicada' },
+    { a: 'aprobada', quien: 'gestor', etiqueta: 'Quitar programación' }
+  ],
+  publicada: [
     { a: 'revision', quien: 'admin', etiqueta: 'Reabrir', nota: true, motivo: 'Escribe el motivo para reabrir.' }
   ],
   cancelada: [
@@ -71,8 +89,9 @@ function tareaCliente_(t, u, cfg, nombres, hist) {
     acciones: (TRANSICIONES[t.estado] || [])
       .filter(tr => puede_(u, tr.quien, t, cfg))
       .map(tr => ({ a: tr.a, etiqueta: tr.etiqueta, nota: !!tr.nota, confirmar: !!tr.confirmar })),
-    editable: esGestor_(u) && ['pendiente', 'en_progreso', 'pausada', 'revision'].indexOf(t.estado) >= 0,
-    archivable: esGestor_(u) && t.estado === 'aprobada' && t.archivada !== 'SI',
+    editable: esGestor_(u) && EDITABLES.indexOf(t.estado) >= 0,
+    archivable: esGestor_(u) && esAprobada_(t.estado) && t.archivada !== 'SI',
+    agente_id: t.agente_id || '',
     eliminable: u.rol === 'admin',
     peso: Number(t.peso) || 0
   };
@@ -89,7 +108,7 @@ function tareasPara_(u) {
     .filter(t => esGestor_(u) || t.usuario_id === u.id)
     .filter(t => t.estado !== 'eliminada' && t.archivada !== 'SI')
     .filter(t => {
-      if (t.estado === 'aprobada') return t.completada >= limite;
+      if (esAprobada_(t.estado)) return t.completada >= limite;
       if (t.estado === 'cancelada') return t.actualizada >= limite;
       return true;
     })
@@ -109,8 +128,10 @@ function validarTarea_(d) {
     prioridad: texto_(d.prioridad, 10),
     vence: texto_(d.vence, 10),
     campana: texto_(d.campana, 120),
-    pieza: texto_(d.pieza, 200)
+    pieza: texto_(d.pieza, 200),
+    agente_id: texto_(d.agente_id, 40)
   };
+  if (datos.agente_id && !leerTabla_('Agentes').some(a => a.id === datos.agente_id)) throw new Error('Agente no encontrado.');
   if (!datos.titulo) throw new Error('Escribe el título de la tarea.');
   if (PRIORIDADES.indexOf(datos.prioridad) < 0) throw new Error('Prioridad no válida.');
   if (!esFecha_(datos.vence)) throw new Error('Elige la fecha límite.');
@@ -175,7 +196,7 @@ function editarTarea(token, d) {
   let reasignada = false;
   const r = conLock_(() => {
     const t = buscarTarea_(d.id);
-    if (['pendiente', 'en_progreso', 'pausada', 'revision'].indexOf(t.estado) < 0) {
+    if (EDITABLES.indexOf(t.estado) < 0) {
       throw new Error('Solo se pueden editar tareas abiertas.');
     }
     reasignada = !!datos.usuario_id && datos.usuario_id !== t.usuario_id;
@@ -205,10 +226,10 @@ function moverTarea(token, id, estado, nota) {
 
     const antes = t.estado;
     t.estado = estado;
-    if (estado === 'aprobada') {
-      t.completada = ahora_();
+    if (esAprobada_(estado)) {
+      if (!esAprobada_(antes) || !t.completada) t.completada = ahora_();
       t.nota = '';
-    } else if (antes === 'aprobada') {
+    } else if (esAprobada_(antes)) {
       t.completada = '';
     }
     // El motivo de la pausa se guarda aparte; la nota es solo para devoluciones.
@@ -234,8 +255,8 @@ function moverTarea(token, id, estado, nota) {
 function avisarCambioTarea_(t, u, antes, estado, nota) {
   if (!t.usuario_id || t.usuario_id === u.id) return false;
   let titulo;
-  if (antes === 'revision' && estado === 'en_progreso') titulo = 'Tarea devuelta para corregir: ';
-  else if (antes === 'aprobada' && estado === 'revision') titulo = 'Tarea reabierta: ';
+  if (antes === 'revision' && (estado === 'correcciones' || estado === 'en_progreso')) titulo = 'Tarea devuelta para corregir: ';
+  else if (esAprobada_(antes) && estado === 'revision') titulo = 'Tarea reabierta: ';
   else return false;
   notificar_([t.usuario_id], 'tarea', titulo + t.titulo,
     'Motivo: ' + nota + ' · ' + [t.marca, 'Prioridad ' + t.prioridad, t.vence ? 'Entrega: ' + fmtFechaHora_(t.vence, '') : '',
@@ -250,7 +271,7 @@ function archivarTareas(token, id) {
   const u = sesion_(token);
   exigirGestor_(u);
   return conLock_(() => {
-    const lista = leerTabla_('Tareas').filter(t => t.estado === 'aprobada' && t.archivada !== 'SI' && (id === '*' || t.id === id));
+    const lista = leerTabla_('Tareas').filter(t => esAprobada_(t.estado) && t.archivada !== 'SI' && (id === '*' || t.id === id));
     if (!lista.length) throw new Error('No hay tareas aprobadas para enviar al histórico.');
     lista.forEach(t => { t.archivada = 'SI'; t.actualizada = ahora_(); escribirFila_('Tareas', t); });
     log_(u.id, 'archivar_tareas', id, lista.length + ' tareas');
@@ -284,7 +305,7 @@ function listarHistorico(token, desde, hasta, usuarioId) {
   const cfg = config_();
   const nombres = mapaNombres_();
   const hist = historialPorTarea_(u);
-  const tareas = leerTabla_('Tareas').filter(t => t.estado === 'aprobada' &&
+  const tareas = leerTabla_('Tareas').filter(t => esAprobada_(t.estado) &&
     t.completada.slice(0, 10) >= desde && t.completada.slice(0, 10) <= hasta && (!usuarioId || t.usuario_id === usuarioId));
   const porPersona = {};
   tareas.forEach(t => {

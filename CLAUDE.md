@@ -58,3 +58,11 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - OJO HtmlService: al servir la página altera algunos regex como `/\//g` dentro de template literals (rompió todo un <script>).
   Evitarlos (usar split/join). Tras publicar, verificar la página servida: descargar /exec, decodificar userHtml y
   pasar cada <script> por `node --check`.
+- Oficina de marketing inteligente (dic 2026): Meta.gs (Graph API solo lectura; llaves META_APP_ID/META_APP_SECRET/META_TOKEN en
+  Propiedades del script, conectarMeta() desde el editor), Auditoria.gs (programador a hora exacta dentro de revisarRecordatorios:
+  8:00 foto parrilla, 9:00 plan, 14:00 historias, 16:00 análisis, 18:30 publicaciones, 18:45 reporte; >3 h tarde no corre;
+  registro en Automatizaciones), Agentes.gs (7 agentes, Hallazgos, chat central en Agentes_actividad), Aprobaciones.gs
+  (campaña/presupuesto/estrategia/comercial solo admin; aprobar no ejecuta nada), Integraciones.gs (Telegram, TikTok Display API
+  con retorno OAuth en doGet, YouTube por RSS), VistaOficina.html (Oficina virtual, Auditoría de redes, Aprobaciones).
+  Historias: meta 3 solo en Instagram desde 00:00 Lima, ventana 9–12; «No verificable» ≠ «No cumplió»; promoción de evento 5 días antes.
+  Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.

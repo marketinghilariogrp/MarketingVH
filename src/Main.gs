@@ -1,6 +1,8 @@
 /** Punto de entrada de la web app. */
 
-function doGet() {
+function doGet(e) {
+  // Vuelta de la autorización de TikTok (Integraciones.gs).
+  if (e && e.parameter && e.parameter.state && (e.parameter.code || e.parameter.error)) return retornoTikTok_(e);
   return HtmlService.createTemplateFromFile('Index').evaluate()
     .setTitle('MarketingVH · Gestión de equipo')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
@@ -31,7 +33,8 @@ function getInicio(token) {
       estadosAlquiler: ESTADOS_ALQUILER,
       coordinadorPuedeAprobar: cfg.coordinador_puede_aprobar === 'SI',
       jornadaHoras: Number(cfg.jornada_horas) || 8,
-      moneda: cfg.moneda || 'S/'
+      moneda: cfg.moneda || 'S/',
+      agentes: gestor ? leerTabla_('Agentes').filter(a => a.activo === 'SI').sort((a, b) => Number(a.orden) - Number(b.orden)).map(a => [a.id, a.nombre]) : []
     },
     // Todos ven nombres y áreas (para calendario y eventos); el correo solo lo ven los gestores.
     usuarios: usuarios_().filter(x => x.activo === 'SI').map(x => {

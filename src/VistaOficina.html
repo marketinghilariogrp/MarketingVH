@@ -1,0 +1,472 @@
+<script>
+  /* ---------- Oficina de marketing inteligente: oficina virtual, auditoría de redes y aprobaciones ---------- */
+  // Permisos y cálculos en el servidor (Agentes.gs, Auditoria.gs, Aprobaciones.gs); aquí solo se pinta.
+
+  const ICONO_AGENTE = { jefe: '🧭', auditor: '🔎', analista: '📊', tendencias: '📡', creativo: '💡', comunicacion: '💬', planificador: '🗓' };
+  const ESTADO_AGENTE = { trabajando: 'Trabajando', al_dia: 'Al día', con_error: 'Con error', en_espera: 'En espera',
+    libre: 'Sin tareas', con_pendientes: 'Con pendientes', en_pausa: 'En pausa' };
+  const TIPO_HALLAZGO_TXT = { tendencia: 'Tendencia', idea: 'Idea', insight: 'Análisis', alerta: 'Alerta', acuerdo: 'Acuerdo',
+    pendiente: 'Pendiente', oportunidad: 'Oportunidad', riesgo: 'Riesgo' };
+  const ESTADO_HALLAZGO_TXT = { nuevo: 'Nuevo', revisado: 'Revisado', descartado: 'Descartado', en_tarea: 'En tarea',
+    en_aprobacion: 'En aprobación', aprobado: 'Aprobado' };
+  const fmtHoraCorta = fh => (fh ? fmtFecha(fh).slice(0, 5) + ' ' + String(fh).slice(11, 16) : '');
+  const claseAud = e => (e === 'Cumplió' ? 'aud-ok' : e === 'No cumplió' ? 'aud-mal' : e === 'No verificable' ? 'aud-nv' : 'aud-info');
+
+  /* ===== Oficina virtual (Etapa 5) ===== */
+
+  VISTAS.oficina = {
+    titulo: 'Oficina virtual',
+    async pintar() {
+      const d = await api('getOficina');
+      if (S.vista !== 'oficina') return;
+      S.oficina = d;
+      pintarOficina(d);
+    }
+  };
+
+  function tarjetaAgente(a) {
+    return `<article class="agente ${esc(a.estado)}">
+      <h4><span class="bot">${ICONO_AGENTE[a.id] || '🤖'}</span><span>${esc(a.nombre)}<small class="sub" style="display:block">${esc(ESTADO_AGENTE[a.estado] || a.estado)}${a.proxima ? ' · próxima ' + esc(a.proxima) : ''}</small></span></h4>
+      <p class="sub">${esc(a.horario)}</p>
+      ${a.ultima ? `<div class="ultima"><b>${esc(a.ultima.titulo)}</b> <small>${fmtHoraCorta(a.ultima.cuando)}</small>\n${esc(a.ultima.detalle)}</div>` : '<p class="vacio">Sin actividad todavía.</p>'}
+      ${a.hallazgosNuevos ? `<p class="sub"><b>${a.hallazgosNuevos}</b> hallazgos sin revisar</p>` : ''}
+      <button class="btn mini fantasma" data-ficha="${esc(a.id)}">Ficha del agente</button>
+    </article>`;
+  }
+
+  function tarjetaPersona(p) {
+    return `<article class="agente humano ${esc(p.estado)}">
+      <h4><span class="bot">${iniciales(p.nombre)}</span><span>${esc(p.nombre)}<small class="sub" style="display:block">${esc(p.area || '')} · ${esc(ESTADO_AGENTE[p.estado] || '')}</small></span></h4>
+      ${p.actual ? `<div class="ultima">▶ ${esc(p.actual)}</div>` : ''}
+      <p class="sub">${p.abiertas} abiertas${p.revision ? ' · ' + p.revision + ' en revisión' : ''}${p.vencidas ? ` · <span class="alerta">${p.vencidas} vencidas</span>` : ''}</p>
+    </article>`;
+  }
+
+  function filaHallazgo(h) {
+    return `<tr>
+      <td class="ancho"><b>${esc(h.titulo)}</b>${h.detalle ? `<small style="white-space:pre-line">${esc(h.detalle)}</small>` : ''}${h.fuente ? `<small>Fuente: ${esc(h.fuente)}</small>` : ''}</td>
+      <td>${esc(TIPO_HALLAZGO_TXT[h.tipo] || h.tipo)}<small>${esc(h.agente)}</small></td>
+      <td>${esc(h.marca || '—')}</td>
+      <td><span class="chip p-${esc(h.prioridad)}">${PRIO_TXT[h.prioridad] || esc(h.prioridad)}</span></td>
+      <td><span class="estado">${esc(ESTADO_HALLAZGO_TXT[h.estado] || h.estado)}</span>${h.decidido_por ? `<small>${esc(h.decidido_por)}</small>` : ''}</td>
+      <td>${h.estado === 'nuevo' ? `<button class="btn mini ok" data-hall="tarea" data-id="${esc(h.id)}">Crear tarea</button>
+        <button class="btn mini" data-hall="aprobacion" data-id="${esc(h.id)}">Pedir aprobación</button>
+        <button class="btn mini fantasma" data-hall="revisado" data-id="${esc(h.id)}">Visto</button>
+        <button class="btn mini fantasma peligro" data-hall="descartado" data-id="${esc(h.id)}">Descartar</button>` : ''}</td>
+    </tr>`;
+  }
+
+  function pintarOficina(d) {
+    const nuevos = d.hallazgos.filter(h => h.estado === 'nuevo');
+    S.verHallazgos = S.verHallazgos || 'nuevo';
+    const hall = S.verHallazgos === 'nuevo' ? nuevos : d.hallazgos;
+    $('#vista').innerHTML = `
+      <div class="toolbar">
+        <div class="programa">${d.programa.map(p => `<span class="${p.hecha ? 'hecha' : ''}">${p.hecha ? '✓' : '○'} ${esc(p.hora)} ${esc(p.nombre)}</span>`).join('')}</div>
+        <div class="controles"><button class="btn" id="bRefOf">↻ Actualizar</button>
+          <button class="btn" data-ir="auditoria">Auditoría de redes</button>
+          <button class="btn" data-ir="aprobaciones">Aprobaciones${d.aprobaciones.length ? ' (' + d.aprobaciones.length + ')' : ''}</button></div>
+      </div>
+      <section class="seccion"><h3>Agentes de IA</h3>
+        <p class="sub">Leen, analizan y proponen. Nada se publica, responde, envía ni gasta sin que una persona lo apruebe.</p>
+        <div class="agentes">${d.agentes.map(tarjetaAgente).join('') || '<p class="vacio">Ejecuta setup() para crear los agentes.</p>'}</div>
+      </section>
+      <section class="seccion"><h3>Equipo</h3>
+        <div class="agentes">${d.personas.map(tarjetaPersona).join('')}</div>
+      </section>
+      <div class="rejilla">
+        <section class="card span2">
+          <h3>Hallazgos de los agentes <span class="cuenta">${nuevos.length}</span></h3>
+          <div class="toolbar"><div class="pestanas mini">${[['nuevo', 'Sin revisar'], ['todos', 'Últimos 7 días']].map(([k, t]) =>
+            `<button class="pestana ${S.verHallazgos === k ? 'activo' : ''}" data-verh="${k}">${t}</button>`).join('')}</div>
+            <button class="btn mini" id="bNuevoHall">+ Agregar hallazgo</button></div>
+          <div class="tabla-caja"><table>
+            <thead><tr><th>Hallazgo</th><th>Tipo</th><th>Marca</th><th>Prioridad</th><th>Estado</th><th></th></tr></thead>
+            <tbody id="tHall">${hall.map(filaHallazgo).join('') || '<tr><td colspan="6" class="vacio">No hay hallazgos.</td></tr>'}</tbody>
+          </table></div>
+        </section>
+        <section class="card">
+          <h3>Historias de hoy (Instagram)</h3>
+          ${d.resumenHoy.length ? barras(d.resumenHoy.map(r => ({ k: r.marca, v: r.cantidad, extra: r.estado, clase: r.estado === 'No cumplió' ? 'bajo' : '' })))
+            : '<p class="vacio">La auditoría de historias corre a las 2:00 pm.</p>'}
+          <h3>Esperan aprobación <span class="cuenta">${d.aprobaciones.length}</span></h3>
+          ${d.aprobaciones.length ? `<ul class="lista">${d.aprobaciones.slice(0, 8).map(a => `<li data-ir="aprobaciones"><div><b>${esc(a.titulo)}</b>
+            <small>${esc(a.tipoTxt)}${a.marca ? ' · ' + esc(a.marca) : ''} · pidió ${esc(a.solicitante)}</small></div></li>`).join('')}</ul>` : '<p class="vacio">Nada pendiente.</p>'}
+        </section>
+        <section class="card span2">
+          <h3>Chat central y actividad</h3>
+          <p class="sub">Los mensajes quedan para el agente elegido; las rutinas de Claude los leen y responden aquí.</p>
+          <form class="chat-central" id="fChat">
+            <select name="agente">${opciones(d.agentes.map(a => [a.id, a.nombre]), 'jefe')}</select>
+            <input name="texto" maxlength="2000" placeholder="Escribe una instrucción o pregunta…" required>
+            <button class="btn primario">Enviar</button>
+          </form>
+          <ul class="feed">${d.feed.map(x => `<li class="${esc(x.estado)}"><b>${esc(x.estado === 'mensaje' ? (x.autor || 'Equipo') + ' → ' + x.agente : x.agente)}</b>
+            · ${esc(x.titulo)}<small>${fmtHoraCorta(x.cuando)}</small>${x.detalle && x.detalle !== x.titulo ? `<div class="det">${esc(x.detalle)}</div>` : ''}</li>`).join('')
+            || '<li class="vacio">Sin actividad todavía.</li>'}</ul>
+        </section>
+      </div>`;
+
+    $('#vista').onclick = async e => {
+      const ir = e.target.closest('[data-ir]');
+      if (ir && VISTAS[ir.dataset.ir]) return irA(ir.dataset.ir);
+      if (e.target.closest('#bRefOf')) return repintar();
+      const verh = e.target.closest('[data-verh]');
+      if (verh) { S.verHallazgos = verh.dataset.verh; return pintarOficina(d); }
+      const ficha = e.target.closest('[data-ficha]');
+      if (ficha) return fichaAgente(d.agentes.find(a => a.id === ficha.dataset.ficha));
+      if (e.target.closest('#bNuevoHall')) return formHallazgo(d);
+      const b = e.target.closest('[data-hall]');
+      if (b) return accionHallazgo(d.hallazgos.find(h => h.id === b.dataset.id), b.dataset.hall);
+    };
+    $('#fChat').onsubmit = async e => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      try { await api('enviarMensajeOficina', f.agente, f.texto); aviso('Mensaje enviado'); repintar(); }
+      catch (err) { aviso(err.message, 'error'); }
+    };
+  }
+
+  function fichaAgente(a) {
+    if (!a) return;
+    modal(a.nombre, `
+      <p><b>Rol:</b> ${esc(a.rol)}</p>
+      <p><b>Responsabilidades:</b> ${esc(a.responsabilidades)}</p>
+      <p><b>Horario:</b> ${esc(a.horario)}</p>
+      <p><b>Herramientas:</b> ${esc(a.herramientas)}</p>
+      <p><b>Accesos:</b> ${esc(a.accesos)}</p>
+      <p><b>Indicadores:</b> ${esc(a.indicadores)}</p>
+      <p class="sub">Límite común: no publica, no responde a clientes, no envía mensajes externos, no toca campañas ni presupuesto sin aprobación humana.</p>`, null);
+  }
+
+  function formHallazgo(d) {
+    modal('Agregar hallazgo', `
+      <label>Título<input name="titulo" maxlength="200" required></label>
+      <div class="dos">
+        <label>Tipo<select name="tipo">${opciones(d.tiposHallazgo.map(t => [t, TIPO_HALLAZGO_TXT[t] || t]), 'idea')}</select></label>
+        <label>Agente<select name="agente_id">${opciones(d.agentes.map(a => [a.id, a.nombre]), 'tendencias')}</select></label>
+      </div>
+      <div class="dos">
+        <label>Marca<select name="marca">${opciones(S.cfg.marcas, '', 'Todas / ninguna')}</select></label>
+        <label>Prioridad<select name="prioridad">${opciones(Object.entries(PRIO_TXT), 'media')}</select></label>
+      </div>
+      <label>Detalle<textarea name="detalle" rows="4" maxlength="3000"></textarea></label>
+      <label>Fuente<input name="fuente" maxlength="300" placeholder="Enlace o de dónde salió"></label>`,
+      async f => { await api('crearHallazgo', f); aviso('Hallazgo agregado'); repintar(); }, 'Agregar');
+  }
+
+  async function accionHallazgo(h, accion) {
+    if (!h) return;
+    if (accion === 'tarea') {
+      return modal('Crear tarea desde el hallazgo', `
+        <p class="sub">${esc(h.titulo)}</p>
+        <div class="dos">
+          <label>Marca<select name="marca" required>${opciones(S.cfg.marcas, h.marca, 'Elegir…')}</select></label>
+          <label>Tipo de trabajo<select name="tipo" required>${opciones(S.cfg.funciones, '', 'Elegir…')}</select></label>
+        </div>
+        <div class="dos">
+          <label>Responsable<select name="usuario_id" required>${opcionesPersonas('', 'Elegir…')}</select></label>
+          <label>Prioridad<select name="prioridad">${opciones(Object.entries(PRIO_TXT), h.prioridad || 'media')}</select></label>
+        </div>
+        <div class="dos">
+          <label>Fecha de entrega<input type="date" name="vence" required></label>
+          <label>Apoyo de un agente de IA<select name="agente_id">${opciones(S.cfg.agentes || [], h.agente_id, 'Ninguno')}</select></label>
+        </div>`,
+        async f => { await api('decidirHallazgo', h.id, 'tarea', f); await recargarTareas(); aviso('Tarea creada'); repintar(); }, 'Crear tarea');
+    }
+    try {
+      await api('decidirHallazgo', h.id, accion, null);
+      aviso(accion === 'aprobacion' ? 'Enviado a la bandeja de aprobaciones' : 'Hallazgo actualizado');
+      repintar();
+    } catch (err) { aviso(err.message, 'error'); }
+  }
+
+  /* ===== Auditoría de redes (Etapas 1 y 4) ===== */
+
+  const A = { pestana: 'hoy', fecha: '' };
+
+  VISTAS.auditoria = {
+    titulo: 'Auditoría de redes',
+    async pintar() {
+      if (!A.fecha) A.fecha = S.hoy;
+      if (A.pestana === 'indicadores') return pintarIndicadores();
+      const d = await api('getAuditoria', A.fecha);
+      if (S.vista !== 'auditoria') return;
+      A.d = d;
+      pintarAuditoria(d);
+    }
+  };
+
+  function cabAuditoria() {
+    return `<div class="toolbar">
+      <div class="pestanas">${[['hoy', 'Cumplimiento'], ['piezas', 'Piezas'], ['indicadores', 'Indicadores'], ['conexiones', 'Conexiones y registro']].map(([k, t]) =>
+        `<button class="pestana ${A.pestana === k ? 'activo' : ''}" data-pest="${k}">${t}</button>`).join('')}</div>
+      <div class="controles">${A.pestana === 'indicadores' ? '' : `<input type="date" id="audFecha" value="${esc(A.fecha)}" max="${esc(S.hoy)}">`}</div>
+    </div>`;
+  }
+
+  function engancharCab() {
+    $$('[data-pest]').forEach(b => { b.onclick = () => { A.pestana = b.dataset.pest; repintar(); }; });
+    const f = $('#audFecha');
+    if (f) f.onchange = () => { A.fecha = f.value || S.hoy; repintar(); };
+  }
+
+  function pintarAuditoria(d) {
+    let cuerpo = '';
+    if (A.pestana === 'hoy') cuerpo = audCumplimiento(d);
+    if (A.pestana === 'piezas') cuerpo = audPiezas(d);
+    if (A.pestana === 'conexiones') cuerpo = audConexiones(d);
+    $('#vista').innerHTML = cabAuditoria() + cuerpo;
+    engancharCab();
+    $('#vista').onclick = e => clicAuditoria(e, d);
+  }
+
+  function tablaResumen(filas, conRed) {
+    if (!filas.length) return '<p class="vacio">Todavía no corre esta auditoría para la fecha elegida.</p>';
+    return `<div class="tabla-caja"><table class="aud-tabla">
+      <thead><tr><th>Marca</th>${conRed ? '<th>Red</th>' : ''}<th>Cantidad</th><th>Estado</th><th>Detalle</th></tr></thead>
+      <tbody>${filas.map(r => `<tr><td>${esc(r.marca)}</td>${conRed ? `<td>${esc(r.red)}</td>` : ''}
+        <td>${r.cantidad}${r.meta !== '' && r.meta !== undefined ? ' / ' + esc(r.meta) : ''}</td>
+        <td class="est ${claseAud(r.estado)}">${esc(r.estado)}</td><td><small>${esc(r.observaciones)}</small></td></tr>`).join('')}</tbody>
+    </table></div>`;
+  }
+
+  function audCumplimiento(d) {
+    const por = k => d.resumen.filter(r => r.auditoria === k).sort((a, b) => (a.marca + a.red).localeCompare(b.marca + b.red));
+    const hist = por('historias');
+    const histIG = hist.filter(r => r.red === 'Instagram');
+    const otras = hist.filter(r => r.red !== 'Instagram');
+    const foto = por('parrilla_8am');
+    return `
+      <p class="sub">Historias: meta ${d.metaHistorias} al día en Instagram, contadas desde las 00:00 · ventana ${esc(d.ventana.desde)}–${esc(d.ventana.hasta)}.
+        «No verificable» = no se pudo leer la red (no es lo mismo que «no publicó»). Lo programado nunca cuenta como publicado.</p>
+      <div class="controles" style="margin:8px 0 14px">
+        <button class="btn" data-aud="historias">Auditar historias ahora</button>
+        <button class="btn" data-aud="publicaciones">Auditar publicaciones ahora</button>
+        <button class="btn" data-aud="parrilla">Foto de la parrilla</button>
+        ${esAdmin() ? '<button class="btn" data-aud="reporte">Enviar reporte ahora</button>' : ''}
+      </div>
+      <div class="rejilla">
+        <section class="card span2"><h3>Historias · Instagram (meta)</h3>${tablaResumen(histIG, false)}</section>
+        <section class="card"><h3>Promoción de eventos próximos</h3>${tablaResumen(por('promo_evento'), false)}
+          <p class="sub">Marca las historias de promoción en la pestaña «Piezas».</p></section>
+        <section class="card span2"><h3>Publicaciones del día por marca</h3>
+          <p class="sub">${d.compararParrilla ? 'Se comparan las piezas originales con la parrilla (versión actual).' : 'Por ahora se cuentan las publicaciones sin comparar con la parrilla (Config.comparar_parrilla = NO).'}</p>
+          ${tablaResumen(por('publicaciones_marca'), false)}</section>
+        <section class="card"><h3>Parrilla a las 8:00</h3>${tablaResumen(foto, false)}</section>
+        <section class="card span2"><h3>Publicaciones por red</h3>${tablaResumen(por('publicaciones'), true)}</section>
+        <section class="card"><h3>Historias en otras redes (informativo)</h3>${tablaResumen(otras, true)}</section>
+      </div>`;
+  }
+
+  function audPiezas(d) {
+    const cuenta = id => d.cuentas.find(c => c.id === id) || {};
+    return `
+      <div class="toolbar"><p class="sub">Lo leído de las redes y lo registrado a mano (TikTok, Facebook de Vyc o lo que la API no vea).</p>
+        <button class="btn primario" id="bManual">+ Registrar pieza a mano</button></div>
+      <div class="tabla-caja"><table>
+        <thead><tr><th>Hora</th><th>Marca</th><th>Red</th><th>Tipo</th><th>Pieza</th><th>Detalle</th><th>Evento</th><th></th></tr></thead>
+        <tbody>${d.items.map(x => `<tr>
+          <td>${esc(String(x.publicado_en).slice(11, 16) || '—')}${x.tipo === 'Historia' && x.en_horario === 'NO' ? '<small class="alerta">fuera de horario</small>' : ''}</td>
+          <td>${esc(x.marca)}</td><td>${esc(x.red)}<small>${esc(cuenta(x.cuenta_id).usuario || '')}</small></td><td>${esc(x.tipo)}</td>
+          <td>${x.tipo === 'Historia' ? '' : `<select data-pieza="${esc(x.id)}">${opciones([['original', 'Original'], ['distribuida', 'Distribuida']], x.pieza || 'original')}</select>`}</td>
+          <td class="ancho">${x.enlace ? `<a href="${esc(x.enlace)}" target="_blank" rel="noopener">Ver</a> ` : ''}<small>${esc(x.texto)}</small>${x.fuente === 'manual' ? '<small>Registro manual</small>' : ''}</td>
+          <td>${x.tipo === 'Historia' ? `<select data-promo="${esc(x.id)}">${opciones(d.eventos.map(e => [e.id, e.titulo + ' · ' + fmtFecha(e.fecha).slice(0, 5)]), x.promo_evento, '—')}</select>` : ''}</td>
+          <td>${x.fuente === 'manual' ? `<button class="btn mini fantasma peligro" data-quitar="${esc(x.id)}">Quitar</button>` : ''}</td>
+        </tr>`).join('') || '<tr><td colspan="8" class="vacio">No hay piezas registradas para esta fecha.</td></tr>'}</tbody>
+      </table></div>`;
+  }
+
+  function audConexiones(d) {
+    const fuenteTxt = { api: 'Conectada (API)', publica: 'Solo lo público', manual: 'Manual' };
+    return `
+      <div class="rejilla">
+        <section class="card span2"><h3>Cuentas</h3>
+          <p class="sub">Meta: ${d.metaConectada ? 'conectado' + (d.metaVence ? ' · el permiso vence el ' + fmtFecha(d.metaVence) : '') : '<span class="alerta">sin conectar (ver guía)</span>'}
+            · TikTok: ${d.tiktokConfigurado ? 'app configurada' : 'sin configurar'} · Telegram: ${d.telegram ? 'activo' : 'sin configurar'}</p>
+          <div class="tabla-caja"><table>
+            <thead><tr><th>Marca</th><th>Red</th><th>Cuenta</th><th>Fuente</th><th>Última lectura</th><th></th></tr></thead>
+            <tbody>${d.cuentas.map(c => `<tr><td>${esc(c.marca)}</td><td>${esc(c.red)}</td><td>${esc(c.usuario)}</td>
+              <td>${esc(c.conectada ? fuenteTxt[c.fuente] || c.fuente : c.fuente === 'publica' ? fuenteTxt.publica : 'Manual')}</td>
+              <td>${esc(fmtHoraCorta(c.ultima_lectura))}<small>${esc(c.estado_lectura || '')}</small></td>
+              <td>${c.red === 'TikTok' && d.tiktokConfigurado ? `<button class="btn mini" data-tiktok="${esc(c.id)}">${c.conectada ? 'Reconectar' : 'Conectar'}</button>` : ''}
+                ${c.red === 'YouTube' ? `<button class="btn mini" data-yt="${esc(c.id)}">ID del canal</button>` : ''}
+                ${c.red === 'Instagram' ? `<button class="btn mini fantasma" data-meta="${esc(c.id)}">Meta de historias</button>` : ''}</td></tr>`).join('')}</tbody>
+          </table></div></section>
+        <section class="card"><h3>Horario automático</h3>
+          <ul class="lista">${d.programa.map(p => `<li><b>${esc(p.hora)}</b>&nbsp;${esc(p.nombre)}</li>`).join('')}</ul>
+          <p class="sub">Las horas se cambian en la hoja Config (hora_…).</p></section>
+        <section class="card span2"><h3>Registro de automatizaciones</h3>
+          <div class="tabla-caja"><table>
+            <thead><tr><th>Automatización</th><th>Inicio</th><th>Fin</th><th>Estado</th><th>Detalle</th></tr></thead>
+            <tbody>${d.corridas.map(a => `<tr><td>${esc(a.nombre)}</td><td>${esc(fmtHoraCorta(a.inicio))}</td><td>${esc(fmtHoraCorta(a.fin))}</td>
+              <td class="${a.estado === 'ok' ? 'aud-ok' : a.estado === 'error' ? 'aud-mal' : 'aud-nv'}"><b>${esc({ ok: 'Completa', parcial: 'Parcial', error: 'Error', en_curso: 'En curso' }[a.estado] || a.estado)}</b></td>
+              <td><small>${esc(a.detalle)}</small></td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Aún no hay corridas.</td></tr>'}</tbody>
+          </table></div></section>
+      </div>`;
+  }
+
+  async function clicAuditoria(e, d) {
+    const aud = e.target.closest('[data-aud]');
+    if (aud) {
+      aud.disabled = true;
+      try {
+        const r = await api('auditarAhora', aud.dataset.aud);
+        aviso((r.estado === 'ok' ? 'Listo: ' : r.estado === 'parcial' ? 'Parcial: ' : 'Error: ') + r.detalle, r.estado === 'error' ? 'error' : '');
+        repintar();
+      } catch (err) { aviso(err.message, 'error'); aud.disabled = false; }
+      return;
+    }
+    if (e.target.closest('#bManual')) return formPiezaManual(d);
+    const quitar = e.target.closest('[data-quitar]');
+    if (quitar) {
+      try { await api('editarPiezaAuditoria', quitar.dataset.quitar, { eliminar: true }); aviso('Pieza quitada'); repintar(); }
+      catch (err) { aviso(err.message, 'error'); }
+      return;
+    }
+    const tk = e.target.closest('[data-tiktok]');
+    if (tk) {
+      try {
+        const url = await api('urlConexionTikTok', tk.dataset.tiktok);
+        modal('Conectar TikTok', `<p>Abre este enlace con la sesión de TikTok de la cuenta (vence en 15 minutos) y acepta los permisos de solo lectura:</p>
+          <p><a href="${esc(url)}" target="_blank" rel="noopener">Autorizar en TikTok</a></p>`, null);
+      } catch (err) { aviso(err.message, 'error'); }
+      return;
+    }
+    const yt = e.target.closest('[data-yt]');
+    if (yt) {
+      return modal('Canal de YouTube', `<label>ID del canal (empieza con UC)<input name="plataforma_id" maxlength="60" required></label>
+        <p class="sub">Se lee el RSS público del canal: no necesita llaves.</p>`,
+        async f => { await api('guardarAjustesCuenta', { id: yt.dataset.yt, plataforma_id: f.plataforma_id }); aviso('Guardado'); repintar(); });
+    }
+    const meta = e.target.closest('[data-meta]');
+    if (meta) {
+      return modal('Meta de historias', `<label>Historias mínimas al día (vacío = ${d.metaHistorias}, la de Config)<input name="meta_historias" inputmode="numeric" maxlength="2"></label>`,
+        async f => { await api('guardarAjustesCuenta', { id: meta.dataset.meta, meta_historias: f.meta_historias }); aviso('Guardado'); repintar(); });
+    }
+  }
+
+  function formPiezaManual(d) {
+    modal('Registrar pieza a mano', `
+      <label>Cuenta<select name="cuenta_id" required>${opciones(d.cuentas.map(c => [c.id, c.marca + ' · ' + c.red + ' · ' + c.usuario]), '', 'Elegir…')}</select></label>
+      <div class="dos">
+        <label>Tipo<select name="tipo" required>${opciones(['Historia', 'Reel', 'Carrusel', 'Estática', 'Video', 'Publicación', 'Short', 'En vivo'], 'Historia')}</select></label>
+        <label>Hora de publicación<input type="time" name="hora"></label>
+      </div>
+      <input type="hidden" name="fecha" value="${esc(A.fecha)}">
+      <label>Enlace<input name="enlace" maxlength="300" placeholder="https://…"></label>
+      <label>Descripción<input name="texto" maxlength="300"></label>
+      <div class="dos">
+        <label>Promoción de evento<select name="promo_evento">${opciones(d.eventos.map(e => [e.id, e.titulo]), '', '—')}</select></label>
+        <label>Pieza<select name="pieza">${opciones([['original', 'Original'], ['distribuida', 'Distribuida (misma de IG)']], 'original')}</select></label>
+      </div>`,
+      async f => { await api('registrarPiezaManual', f); aviso('Pieza registrada'); repintar(); }, 'Registrar');
+  }
+
+  // Cambios en selects de la tabla de piezas (evento de promoción y original/distribuida).
+  document.addEventListener('change', async e => {
+    if (S.vista !== 'auditoria') return;
+    const promo = e.target.closest('[data-promo]');
+    const pieza = e.target.closest('[data-pieza]');
+    if (!promo && !pieza) return;
+    try {
+      await api('editarPiezaAuditoria', (promo || pieza).dataset[promo ? 'promo' : 'pieza'], promo ? { promo_evento: promo.value } : { pieza: pieza.value });
+      aviso('Guardado');
+    } catch (err) { aviso(err.message, 'error'); }
+  });
+
+  async function pintarIndicadores() {
+    A.hasta = A.hasta || S.hoy;
+    A.desde = A.desde || sumarDias(S.hoy, -29);
+    const d = await api('getIndicadoresOficina', A.desde, A.hasta);
+    if (S.vista !== 'auditoria' || A.pestana !== 'indicadores') return;
+    $('#vista').innerHTML = cabAuditoria() + `
+      <div class="controles" style="margin-bottom:12px">
+        <label>Desde<input type="date" id="indDesde" value="${esc(d.desde)}"></label>
+        <label>Hasta<input type="date" id="indHasta" value="${esc(d.hasta)}" max="${esc(S.hoy)}"></label>
+      </div>
+      <div class="rejilla">
+        <section class="card span2"><h3>Cumplimiento de historias por marca (Instagram)</h3>
+          <p class="sub">% de días verificables en que se llegó a la meta. Los días no verificables no cuentan en contra.</p>
+          ${barras(d.marcas.filter(m => m.cumplimiento !== null).map(m => ({ k: m.marca, v: m.cumplimiento,
+            extra: m.diasCumple + '/' + m.diasHist + ' días' + (m.diasNoVerif ? ' · ' + m.diasNoVerif + ' no verif.' : ''), clase: m.cumplimiento < 70 ? 'bajo' : '' })),
+            { fmt: v => v + '%', vacio: 'Aún no hay auditorías en este rango.' })}
+        </section>
+        <section class="card"><h3>Publicaciones originales</h3>
+          ${barras(d.marcas.map(m => ({ k: m.marca, v: m.publicaciones, extra: m.planificadas ? 'plan ' + m.planificadas : '' })), { vacio: 'Sin datos.' })}
+        </section>
+        <section class="card span2"><h3>Semana a semana (historias)</h3>
+          <div class="tabla-caja"><table><thead><tr><th>Semana</th><th>Marca</th><th>Días</th><th>Cumplió</th><th>%</th></tr></thead>
+          <tbody>${d.semanas.map(s => `<tr><td>${fmtFecha(s.semana)}</td><td>${esc(s.marca)}</td><td>${s.dias}</td><td>${s.cumple}</td>
+            <td class="${s.pct < 70 ? 'aud-mal' : 'aud-ok'}"><b>${s.pct}%</b></td></tr>`).join('') || '<tr><td colspan="5" class="vacio">Sin datos.</td></tr>'}</tbody></table></div>
+        </section>
+        <section class="card"><h3>Formatos (Instagram)</h3>
+          ${barras(d.porTipo.map(t => ({ k: t.tipo, v: t.interacciones, extra: t.piezas + ' piezas' })), { fmt: v => fmtNum(v), vacio: 'El análisis de las 4:00 pm llena estas métricas.' })}
+        </section>
+        <section class="card span2"><h3>Piezas con más interacción</h3>
+          <div class="tabla-caja"><table><thead><tr><th>Fecha</th><th>Marca</th><th>Tipo</th><th>Alcance</th><th>Vistas</th><th>Interacciones</th><th>Guardados</th><th>Compartidos</th><th></th></tr></thead>
+          <tbody>${d.top.map(x => `<tr><td>${fmtFecha(x.fecha)}</td><td>${esc(x.marca)}</td><td>${esc(x.tipo)}</td><td>${fmtNum(x.alcance)}</td><td>${fmtNum(x.vistas)}</td>
+            <td><b>${fmtNum(x.interacciones)}</b></td><td>${fmtNum(x.guardados)}</td><td>${fmtNum(x.compartidos)}</td>
+            <td>${x.enlace ? `<a href="${esc(x.enlace)}" target="_blank" rel="noopener">Ver</a>` : ''}</td></tr>`).join('') || '<tr><td colspan="9" class="vacio">Sin métricas todavía.</td></tr>'}</tbody></table></div>
+        </section>
+      </div>`;
+    engancharCab();
+    $('#indDesde').onchange = $('#indHasta').onchange = () => { A.desde = $('#indDesde').value; A.hasta = $('#indHasta').value; repintar(); };
+  }
+
+  /* ===== Bandeja de aprobaciones ===== */
+
+  VISTAS.aprobaciones = {
+    titulo: 'Aprobaciones',
+    async pintar() {
+      const d = await api('listarAprobaciones');
+      if (S.vista !== 'aprobaciones') return;
+      const filtro = S.aprobFiltro || 'pendiente';
+      const lista = filtro === 'todas' ? d.lista : d.lista.filter(a => a.estado === filtro);
+      const montoTxt = a => (a.monto ? (a.moneda === 'PEN' ? 'S/ ' : '$ ') + fmtNum(a.monto, 2) : '');
+      $('#vista').innerHTML = `
+        <div class="toolbar">
+          <div class="pestanas">${[['pendiente', 'Pendientes'], ['aprobada', 'Aprobadas'], ['rechazada', 'Rechazadas'], ['cambios', 'Con cambios'], ['todas', 'Todas']].map(([k, t]) =>
+            `<button class="pestana ${filtro === k ? 'activo' : ''}" data-af="${k}">${t} <span class="cuenta">${k === 'todas' ? d.lista.length : d.lista.filter(a => a.estado === k).length}</span></button>`).join('')}</div>
+          <button class="btn primario" id="bNuevaAprob">+ Pedir aprobación</button>
+        </div>
+        <p class="sub">Aprobar deja constancia de quién decidió y cuándo; la acción la ejecuta una persona. Campañas, presupuesto, estrategia y decisiones comerciales: solo el administrador.</p>
+        <div class="tabla-caja"><table>
+          <thead><tr><th>Solicitud</th><th>Tipo</th><th>Marca</th><th>Monto</th><th>Pidió</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${lista.map(a => `<tr>
+            <td class="ancho"><b>${esc(a.titulo)}</b>${a.detalle ? `<small style="white-space:pre-line">${esc(a.detalle)}</small>` : ''}${a.comentario ? `<small>Comentario: ${esc(a.comentario)}</small>` : ''}</td>
+            <td>${esc(a.tipoTxt)}${a.soloAdmin ? '<small>Solo admin</small>' : ''}</td><td>${esc(a.marca || '—')}</td><td>${esc(montoTxt(a))}</td>
+            <td>${esc(a.solicitante)}<small>${esc(fmtHoraCorta(a.creado))}</small></td>
+            <td><span class="estado e-${esc(a.estado)}">${esc({ pendiente: 'Pendiente', aprobada: 'Aprobada', rechazada: 'Rechazada', cambios: 'Pide cambios' }[a.estado] || a.estado)}</span>
+              ${a.decidido_por ? `<small>${esc(a.decidido_por)} · ${esc(fmtHoraCorta(a.decidido_en))}</small>` : ''}</td>
+            <td>${a.puedeDecidir ? `<button class="btn mini ok" data-dec="aprobada" data-id="${esc(a.id)}">Aprobar</button>
+              <button class="btn mini" data-dec="cambios" data-id="${esc(a.id)}">Pedir cambios</button>
+              <button class="btn mini fantasma peligro" data-dec="rechazada" data-id="${esc(a.id)}">Rechazar</button>` : ''}</td>
+          </tr>`).join('') || '<tr><td colspan="7" class="vacio">No hay solicitudes aquí.</td></tr>'}</tbody>
+        </table></div>`;
+      $$('[data-af]').forEach(b => { b.onclick = () => { S.aprobFiltro = b.dataset.af; repintar(); }; });
+      $('#bNuevaAprob').onclick = () => modal('Pedir aprobación', `
+        <label>¿Qué se necesita aprobar?<input name="titulo" maxlength="200" required></label>
+        <div class="dos">
+          <label>Tipo<select name="tipo">${opciones(d.tipos, 'contenido')}</select></label>
+          <label>Marca<select name="marca">${opciones(S.cfg.marcas, '', '—')}</select></label>
+        </div>
+        <div class="dos">
+          <label>Monto (opcional)<input name="monto" inputmode="decimal" placeholder="0.00"></label>
+          <label>Moneda<select name="moneda">${opciones([['', '—'], ['PEN', 'Soles (S/)'], ['USD', 'Dólares ($)']], '')}</select></label>
+        </div>
+        <label>Prioridad<select name="prioridad">${opciones(Object.entries(PRIO_TXT), 'media')}</select></label>
+        <label>Detalle<textarea name="detalle" rows="4" maxlength="3000"></textarea></label>`,
+        async f => { await api('crearAprobacion', f); aviso('Solicitud enviada'); repintar(); }, 'Enviar');
+      $('tbody').onclick = e => {
+        const b = e.target.closest('[data-dec]');
+        if (!b) return;
+        const a = d.lista.find(x => x.id === b.dataset.id);
+        const dec = b.dataset.dec;
+        const txt = { aprobada: 'Aprobar', cambios: 'Pedir cambios', rechazada: 'Rechazar' }[dec];
+        modal(`${txt} · ${a.titulo}`, `<label>Comentario${dec === 'aprobada' ? ' (opcional)' : ''}<textarea name="comentario" rows="3" ${dec === 'aprobada' ? '' : 'required'}></textarea></label>`,
+          async f => { await api('decidirAprobacion', a.id, dec, f.comentario); aviso('Decisión guardada'); repintar(); }, txt);
+      };
+    }
+  };
+</script>

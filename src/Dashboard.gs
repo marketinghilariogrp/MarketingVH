@@ -3,7 +3,7 @@
  * Las mismas alertas se envían por correo cada mañana (trigger alertasDiarias).
  */
 
-const ABIERTAS = ['pendiente', 'en_progreso', 'pausada', 'revision'];
+const ABIERTAS = ['pendiente', 'en_progreso', 'pausada', 'correcciones', 'revision'];
 
 /** Lista de alertas. Si u es null (trigger) se calculan las del equipo completo. */
 function alertas_(u, datos) {
@@ -59,8 +59,26 @@ function alertas_(u, datos) {
     try { alertasPauta_().forEach(t => add('media', 'Pauta · ' + t, 'informes')); } catch (e) { /* sin datos de pauta */ }
     const extra = leerTabla_('Sobretiempo').filter(s => s.estado === 'pendiente');
     if (extra.length) add('media', extra.length + ' registros de sobretiempo esperan aprobación', 'sobretiempo');
+    try { alertasOficina_(hoy).forEach(a => add(a[0], a[1], a[2])); } catch (e) { /* oficina sin datos todavía */ }
   }
   return al.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'alta' ? -1 : 1));
+}
+
+/** Alertas de la oficina de marketing para el inicio: auditoría de hoy, aprobaciones, hallazgos urgentes y automatizaciones. */
+function alertasOficina_(hoy) {
+  const out = [];
+  leerTabla_('Auditoria_resumen').filter(r => r.fecha === hoy && r.estado === 'No cumplió').forEach(r =>
+    out.push(['alta', 'Auditoría · ' + r.marca + (r.red ? ' (' + r.red + ')' : '') + ': ' + r.cantidad + (r.meta ? ' de ' + r.meta : '') +
+      (r.auditoria === 'historias' ? ' historias' : r.auditoria === 'promo_evento' ? ' historias de promoción · ' + r.observaciones : ' publicaciones'), 'auditoria']));
+  const noVerif = leerTabla_('Auditoria_resumen').filter(r => r.fecha === hoy && r.estado === 'No verificable');
+  if (noVerif.length) out.push(['media', 'Auditoría · ' + noVerif.length + ' cuentas no verificables hoy (' + noVerif.map(r => r.marca + ' ' + r.red).join(', ') + ')', 'auditoria']);
+  const aprob = leerTabla_('Aprobaciones').filter(a => a.estado === 'pendiente');
+  if (aprob.length) out.push(['alta', aprob.length + ' solicitudes esperan aprobación', 'oficina']);
+  const hall = leerTabla_('Hallazgos').filter(h => h.estado === 'nuevo' && h.prioridad === 'alta');
+  if (hall.length) out.push(['media', hall.length + ' hallazgos urgentes de los agentes sin revisar', 'oficina']);
+  leerTabla_('Automatizaciones').filter(a => String(a.inicio).slice(0, 10) === hoy && a.estado === 'error').forEach(a =>
+    out.push(['alta', 'Falló «' + nombreAutomatizacion_(a.nombre) + '»: ' + String(a.detalle).slice(0, 120), 'auditoria']));
+  return out;
 }
 
 function datosBase_() {
@@ -106,7 +124,7 @@ function getDashboard(token) {
   }
 
   // Producción del mes: suma de pesos de tareas aprobadas, y % a tiempo.
-  const aprobadasMes = tareas.filter(t => t.estado === 'aprobada' && t.completada.slice(0, 7) === mes);
+  const aprobadasMes = tareas.filter(t => esAprobada_(t.estado) && t.completada.slice(0, 7) === mes);
   const prod = {};
   aprobadasMes.forEach(t => { prod[t.usuario_id] = (prod[t.usuario_id] || 0) + (Number(t.peso) || 1); });
   const aTiempo = aprobadasMes.filter(t => t.completada.slice(0, 10) <= t.vence).length;
@@ -136,6 +154,7 @@ function getDashboard(token) {
 /** Trigger diario (8:00 a. m.): envía las alertas del equipo a los correos de reporte. */
 function alertasDiarias() {
   try { pasarPendientesSinHacer(); } catch (e) { console.log('Pendientes: ' + e.message); }
+  try { revisarTokenMeta_(); } catch (e) { console.log('Token de Meta: ' + e.message); }
   const destinatarios = lista_('correos_reporte').join(',');
   if (!destinatarios) return;
   const al = alertas_(null, datosBase_());

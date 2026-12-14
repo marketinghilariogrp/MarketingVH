@@ -8,7 +8,7 @@ const ESQUEMA = {
   Usuarios: ['id', 'nombre', 'correo', 'rol', 'area', 'pin_hash', 'jornada_horas', 'activo', 'creado'],
   Tareas: ['id', 'titulo', 'descripcion', 'usuario_id', 'creada_por', 'prioridad', 'estado',
     'creada', 'vence', 'completada', 'peso', 'nota', 'actualizada',
-    'marca', 'campana', 'pieza', 'tipo', 'solicitud_id', 'archivada', 'pausa_motivo'],
+    'marca', 'campana', 'pieza', 'tipo', 'solicitud_id', 'archivada', 'pausa_motivo', 'agente_id'],
   // Cada cambio de estado de una tarea, con fecha y hora (para medir tiempos de trabajo y pausas).
   Tareas_historial: ['id', 'tarea_id', 'usuario_id', 'fecha_hora', 'desde', 'hasta', 'motivo'],
   Solicitudes: ['id', 'titulo', 'descripcion', 'tipo', 'marca', 'solicitante_id', 'prioridad',
@@ -37,7 +37,9 @@ const ESQUEMA = {
   Inventario: ['id', 'categoria', 'nombre', 'origen', 'activo', 'creado'],
   Logistica: ['id', 'evento_id', 'categoria', 'nombre', 'cantidad', 'origen', 'responsable', 'observaciones', 'orden', 'estado', 'actualizado'],
   Alquileres: ['id', 'evento_id', 'equipo', 'detalle', 'cantidad', 'proveedor', 'costo', 'estado', 'creado_por', 'actualizado'],
-  Redes_cuentas: ['id', 'marca', 'red', 'usuario', 'url', 'activo'],
+  // plataforma_id: ID de la cuenta en Meta/TikTok/YouTube; fuente: api (propia), publica (solo lo público) o manual.
+  Redes_cuentas: ['id', 'marca', 'red', 'usuario', 'url', 'activo',
+    'plataforma_id', 'fuente', 'responsable', 'meta_historias', 'meta_publicaciones', 'ultima_lectura', 'estado_lectura'],
   Redes_metricas: ['id', 'cuenta_id', 'mes', 'seguidores', 'alcance', 'visualizaciones', 'interacciones',
     'publicaciones', 'registrado_por', 'actualizado'],
   Resumen_mensual: ['mes', 'usuario_id', 'tareas_ok', 'a_tiempo', 'horas_extra', 'eventos', 'saldo'],
@@ -46,6 +48,26 @@ const ESQUEMA = {
     'completado', 'agenda_id', 'estado', 'fecha_original'],
   // Piezas extra para el informe de tareas (trabajo hecho fuera de la plataforma).
   Informe_extras: ['id', 'fecha', 'usuario_id', 'titulo', 'marca', 'cantidad', 'nota', 'creado_por', 'creado', 'estado'],
+  // Auditoría de redes: cada historia o publicación detectada (una fila por pieza y plataforma; nunca se borra).
+  Auditoria_items: ['id', 'fecha', 'cuenta_id', 'marca', 'red', 'tipo', 'plataforma_id', 'publicado_en', 'enlace',
+    'texto', 'en_horario', 'promo_evento', 'agenda_id', 'pieza', 'fuente', 'registrado_por', 'registrado', 'estado'],
+  // Resultado de cada auditoría por cuenta (2:00 p. m. historias, 6:30 p. m. publicaciones).
+  Auditoria_resumen: ['id', 'fecha', 'auditoria', 'cuenta_id', 'marca', 'red', 'cantidad', 'meta', 'estado',
+    'responsable', 'observaciones', 'generado'],
+  // Métricas por pieza (Instagram), para el analista y los indicadores por marca.
+  Metricas_contenido: ['id', 'plataforma_id', 'cuenta_id', 'marca', 'red', 'tipo', 'publicado_en', 'enlace', 'texto',
+    'alcance', 'vistas', 'me_gusta', 'comentarios', 'guardados', 'compartidos', 'interacciones', 'actualizado'],
+  // Registro de cada automatización: cuándo corrió, si terminó bien, parcial o con error.
+  Automatizaciones: ['id', 'nombre', 'inicio', 'fin', 'estado', 'detalle'],
+  // Bandeja de aprobaciones: decisiones que piden los agentes o el equipo (presupuesto y estrategia: solo admin).
+  Aprobaciones: ['id', 'tipo', 'titulo', 'detalle', 'marca', 'monto', 'moneda', 'prioridad', 'solicitante', 'origen',
+    'origen_id', 'estado', 'decidido_por', 'decidido_en', 'comentario', 'creado', 'tarea_id'],
+  // Agentes de IA (roles dentro de la misma infraestructura) y su registro de actividad.
+  Agentes: ['id', 'nombre', 'rol', 'responsabilidades', 'horario', 'herramientas', 'accesos', 'indicadores', 'activo', 'orden'],
+  Agentes_actividad: ['id', 'agente_id', 'inicio', 'fin', 'estado', 'titulo', 'detalle', 'marca', 'enlace', 'aprobacion_id', 'autor'],
+  // Entregables de los agentes: tendencias, análisis, propuestas, guiones, planes y resúmenes.
+  Hallazgos: ['id', 'agente_id', 'fecha', 'tipo', 'marca', 'plataforma', 'titulo', 'detalle', 'fuente', 'prioridad',
+    'estado', 'creado', 'decidido_por', 'tarea_id'],
   Config: ['clave', 'valor', 'descripcion'],
   Log: ['fecha_hora', 'usuario', 'accion', 'id_afectado', 'detalle']
 };
