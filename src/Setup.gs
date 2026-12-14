@@ -47,6 +47,7 @@ const CONFIG_INICIAL = [
     'Otros calendarios de Google (de la cuenta de marketing) que se ven en Calendario, por nombre o ID'],
   ['notif_correo', 'SI', 'SI = cada notificación de la plataforma también llega por correo (desde la cuenta dueña del sistema)'],
   // Oficina de marketing inteligente (Auditoria.gs, Agentes.gs, Aprobaciones.gs, Integraciones.gs)
+  ['oficina_solo_admin', 'SI', 'SI = la oficina de marketing (pantallas, alertas, reportes y estados nuevos de tareas) solo la ve el administrador'],
   ['oficina_activa', 'SI', 'SI = corren las auditorías, el análisis, la planificación y el reporte ejecutivo a su hora'],
   ['hora_foto_parrilla', '08:00', 'Hora en que se guarda la foto de la parrilla del día (HH:mm, hora de Lima)'],
   ['hora_planificacion', '09:00', 'Hora del plan del día (agente Planificador)'],

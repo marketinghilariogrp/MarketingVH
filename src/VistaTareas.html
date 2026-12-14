@@ -30,7 +30,7 @@
         ${t.tiempos && t.tiempos.inicio ? `<p class="tiempos">⏱ Inició ${fmtMomento(t.tiempos.inicio)} · trabajo ${fmtMinutos(t.tiempos.efectivo)}${t.tiempos.pausas ? ` · pausa ${fmtMinutos(t.tiempos.pausado)} (${t.tiempos.pausas})` : ''}${t.tiempos.entrega ? ` · entregó ${fmtMomento(t.tiempos.entrega)}` : ''}</p>` : ''}
         ${t.guardando ? '<p class="persona">Guardando…</p>' : ''}
         ${esGestor() ? `<p class="persona"><span class="avatar">${iniciales(t.responsable)}</span>${esc(t.responsable)}</p>` : ''}
-        ${t.agente_id && nombreAgente(t.agente_id) ? `<p class="persona">🤖 Apoyo IA: ${esc(nombreAgente(t.agente_id))}</p>` : ''}
+        ${S.cfg.oficina && t.agente_id && nombreAgente(t.agente_id) ? `<p class="persona">🤖 Apoyo IA: ${esc(nombreAgente(t.agente_id))}</p>` : ''}
         ${APROBADAS_UI.includes(t.estado) && t.completada ? `<p class="persona">Aprobada el ${fmtFecha(t.completada)}</p>` : ''}
         <div class="acciones">
           ${t.acciones.map(a => `<button class="btn mini${a.a === 'aprobada' ? ' ok' : ''}${a.a === 'cancelada' ? ' peligro' : ''}" data-id="${esc(t.id)}" data-accion="${esc(a.a)}">${esc(a.etiqueta)}</button>`).join('')}
@@ -57,7 +57,8 @@
     let tareas = S.tareas;
     if (S.filtro) tareas = tareas.filter(t => t.usuario_id === S.filtro);
     if (S.filtroMarca) tareas = tareas.filter(t => t.marca === S.filtroMarca);
-    const cols = COLUMNAS.slice();
+    const cols = COLUMNAS.filter(c => S.cfg.estadosOficina || !['correcciones', 'programada', 'publicada'].includes(c[0]))
+      .map(c => (c[0] === 'revision' && !S.cfg.estadosOficina ? ['revision', 'En revisión'] : c));
     if (S.verCanceladas) cols.push(['cancelada', 'Canceladas']);
 
     $('#vista').innerHTML = `
@@ -206,7 +207,7 @@
       </div>
       <div class="dos">
         <label>Fecha de entrega<input type="date" name="vence" required value="${esc(x.vence)}"></label>
-        <label>Apoyo de un agente de IA<select name="agente_id">${opciones(S.cfg.agentes || [], x.agente_id || '', 'Ninguno')}</select></label>
+        ${(S.cfg.agentes || []).length ? `<label>Apoyo de un agente de IA<select name="agente_id">${opciones(S.cfg.agentes, x.agente_id || '', 'Ninguno')}</select></label>` : ''}
       </div>`,
       async d => {
         if (t) d.id = t.id;

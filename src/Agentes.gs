@@ -80,14 +80,14 @@ function planificacionDiaria_(fecha) {
   ].filter(Boolean);
   conLock_(() => {
     actividadAgente_('planificador', 'Plan del día ' + fecha, partes.join('\n'), '');
-    notificar_(gestores_(), 'oficina', 'Plan del día', partes.join(' · '), '', 'plan:' + fecha);
+    notificar_(destinosOficina_(), 'oficina', 'Plan del día', partes.join(' · '), '', 'plan:' + fecha);
     // Cada persona con entregas hoy recibe su recordatorio.
     const porPersona = {};
     vencenHoy.forEach(t => { (porPersona[t.usuario_id] = porPersona[t.usuario_id] || []).push(t.titulo); });
-    Object.keys(porPersona).forEach(id => notificar_([id], 'oficina', 'Entregas de hoy', porPersona[id].join(' · '), '', 'plan:' + fecha + ':' + id));
+    if (!oficinaSoloAdmin_()) Object.keys(porPersona).forEach(id => notificar_([id], 'oficina', 'Entregas de hoy', porPersona[id].join(' · '), '', 'plan:' + fecha + ':' + id));
     if (vencidas.length) {
       alertar_('atencion', vencidas.length + ' tareas vencidas', vencidas.slice(0, 15).map(t => t.titulo + ' — ' + (nombres[t.usuario_id] || '?')).join('\n'),
-        gestores_(), 'vencidas:' + fecha);
+        destinosOficina_(), 'vencidas:' + fecha);
     }
   });
   return { estado: 'ok', detalle: partes.join(' · ').slice(0, 1500) };
@@ -159,7 +159,7 @@ function mapaAgentes_() {
 /** Un gestor deja un hallazgo a mano (o lo pega desde una rutina). */
 function crearHallazgo(token, d) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   d = d || {};
   const titulo = texto_(d.titulo, 200);
   if (!titulo) throw new Error('Escribe el título.');
@@ -177,7 +177,7 @@ function crearHallazgo(token, d) {
 /** accion: revisado | descartado | tarea (con datos de la tarea) | aprobacion (pasa a la bandeja). */
 function decidirHallazgo(token, id, accion, datos) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   let conTarea = false;
   const r = conLock_(() => {
     const h = leerTabla_('Hallazgos').find(x => x.id === id);
@@ -210,7 +210,7 @@ function decidirHallazgo(token, id, accion, datos) {
 /** Mensaje de una persona a un agente (o a toda la oficina). Las rutinas de Claude lo leen y responden en la misma hoja. */
 function enviarMensajeOficina(token, agenteId, texto) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   texto = texto_(texto, 2000);
   if (!texto) throw new Error('Escribe el mensaje.');
   const agentes = mapaAgentes_();
@@ -228,7 +228,7 @@ function enviarMensajeOficina(token, agenteId, texto) {
 
 function getOficina(token) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   const nombres = mapaNombres_();
   const agentes = mapaAgentes_();
   const act = leerTabla_('Agentes_actividad');

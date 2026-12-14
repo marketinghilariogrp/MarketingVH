@@ -220,7 +220,7 @@
         g && ['redes', 'Redes sociales'],
         g && ['informes', 'Informes']
       ]],
-      ['Oficina IA', [g && ['oficina', 'Oficina virtual'], g && ['auditoria', 'Auditoría de redes'], g && ['aprobaciones', 'Aprobaciones']]],
+      ['Oficina IA', [S.cfg.oficina && ['oficina', 'Oficina virtual'], S.cfg.oficina && ['auditoria', 'Auditoría de redes'], S.cfg.oficina && ['aprobaciones', 'Aprobaciones']]],
       ['Administración', [g && ['equipo', 'Equipo'], r === 'admin' && ['usuarios', 'Usuarios']]]
     ].map(([grupo, items]) => [grupo, items.filter(Boolean)]).filter(([, items]) => items.length);
   }

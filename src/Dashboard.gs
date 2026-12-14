@@ -59,7 +59,7 @@ function alertas_(u, datos) {
     try { alertasPauta_().forEach(t => add('media', 'Pauta · ' + t, 'informes')); } catch (e) { /* sin datos de pauta */ }
     const extra = leerTabla_('Sobretiempo').filter(s => s.estado === 'pendiente');
     if (extra.length) add('media', extra.length + ' registros de sobretiempo esperan aprobación', 'sobretiempo');
-    try { alertasOficina_(hoy).forEach(a => add(a[0], a[1], a[2])); } catch (e) { /* oficina sin datos todavía */ }
+    if (u && veOficina_(u)) { try { alertasOficina_(hoy).forEach(a => add(a[0], a[1], a[2])); } catch (e) { /* oficina sin datos todavía */ } }
   }
   return al.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === 'alta' ? -1 : 1));
 }

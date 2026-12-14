@@ -9,6 +9,16 @@ const PRIORIDADES = ['alta', 'media', 'baja'];
 const APROBADAS = ['aprobada', 'programada', 'publicada'];
 const esAprobada_ = estado => APROBADAS.indexOf(estado) >= 0;
 const EDITABLES = ['pendiente', 'en_progreso', 'pausada', 'correcciones', 'revision'];
+const ESTADOS_OFICINA = ['correcciones', 'programada', 'publicada'];
+
+/** Mientras la oficina es solo del admin, el tablero sigue con el flujo de siempre (Devolver → en progreso). */
+function transiciones_(estado) {
+  const lista = TRANSICIONES[estado] || [];
+  if (!oficinaSoloAdmin_()) return lista;
+  const clasicas = lista.filter(tr => ESTADOS_OFICINA.indexOf(tr.a) < 0);
+  if (estado === 'revision') clasicas.push({ a: 'en_progreso', quien: 'gestor', etiqueta: 'Devolver', nota: true, motivo: 'Escribe el motivo de la devolución.' });
+  return clasicas;
+}
 
 // quien: responsable = la persona asignada o un gestor; gestor = admin o coordinador;
 // aprobador = admin o coordinador con permiso en Config; admin = solo admin.
@@ -86,7 +96,7 @@ function tareaCliente_(t, u, cfg, nombres, hist) {
     campana: t.campana,
     pieza: t.pieza,
     tipo: t.tipo,
-    acciones: (TRANSICIONES[t.estado] || [])
+    acciones: transiciones_(t.estado)
       .filter(tr => puede_(u, tr.quien, t, cfg))
       .map(tr => ({ a: tr.a, etiqueta: tr.etiqueta, nota: !!tr.nota, confirmar: !!tr.confirmar })),
     editable: esGestor_(u) && EDITABLES.indexOf(t.estado) >= 0,
@@ -200,6 +210,7 @@ function editarTarea(token, d) {
       throw new Error('Solo se pueden editar tareas abiertas.');
     }
     reasignada = !!datos.usuario_id && datos.usuario_id !== t.usuario_id;
+    if (!veOficina_(u)) datos.agente_id = t.agente_id || ''; // quien no ve la oficina no cambia el agente de apoyo
     Object.assign(t, datos, { actualizada: ahora_() });
     escribirFila_('Tareas', t);
     log_(u.id, 'editar_tarea', t.id, t.titulo);
@@ -218,7 +229,7 @@ function moverTarea(token, id, estado, nota) {
     const t = buscarTarea_(id);
     if (!esGestor_(u) && t.usuario_id !== u.id) throw new Error('No tienes acceso a esta tarea.');
 
-    const tr = (TRANSICIONES[t.estado] || []).find(x => x.a === estado);
+    const tr = transiciones_(t.estado).find(x => x.a === estado);
     if (!tr || !puede_(u, tr.quien, t, cfg)) throw new Error('Ese cambio de estado no está permitido.');
 
     nota = texto_(nota, 1000);

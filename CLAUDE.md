@@ -66,3 +66,5 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   con retorno OAuth en doGet, YouTube por RSS), VistaOficina.html (Oficina virtual, Auditoría de redes, Aprobaciones).
   Historias: meta 3 solo en Instagram desde 00:00 Lima, ventana 9–12; «No verificable» ≠ «No cumplió»; promoción de evento 5 días antes.
   Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.
+  Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
+  exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.

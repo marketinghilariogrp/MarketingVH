@@ -61,7 +61,7 @@ function urlApp_() {
 /** Enlace para que el dueño de la cuenta de TikTok autorice la lectura (solo gestores). */
 function urlConexionTikTok(token, cuentaId) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   const key = propMeta_('TIKTOK_CLIENT_KEY');
   if (!key) throw new Error('Falta configurar TIKTOK_CLIENT_KEY y TIKTOK_CLIENT_SECRET en las Propiedades del script.');
   const c = leerTabla_('Redes_cuentas').find(x => x.id === cuentaId && x.red === 'TikTok');

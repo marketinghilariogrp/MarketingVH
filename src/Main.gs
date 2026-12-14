@@ -34,7 +34,9 @@ function getInicio(token) {
       coordinadorPuedeAprobar: cfg.coordinador_puede_aprobar === 'SI',
       jornadaHoras: Number(cfg.jornada_horas) || 8,
       moneda: cfg.moneda || 'S/',
-      agentes: gestor ? leerTabla_('Agentes').filter(a => a.activo === 'SI').sort((a, b) => Number(a.orden) - Number(b.orden)).map(a => [a.id, a.nombre]) : []
+      oficina: veOficina_(u),
+      estadosOficina: !oficinaSoloAdmin_(),
+      agentes: veOficina_(u) ? leerTabla_('Agentes').filter(a => a.activo === 'SI').sort((a, b) => Number(a.orden) - Number(b.orden)).map(a => [a.id, a.nombre]) : []
     },
     // Todos ven nombres y áreas (para calendario y eventos); el correo solo lo ven los gestores.
     usuarios: usuarios_().filter(x => x.activo === 'SI').map(x => {

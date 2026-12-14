@@ -83,7 +83,7 @@ function registrarCorrida_(nombre, fn) {
     f.detalle = String(r.detalle || '').slice(0, 2000);
     escribirFila_('Automatizaciones', f);
     if (r.estado === 'error') {
-      alertar_('urgente', 'Falló la automatización «' + nombreAutomatizacion_(nombre) + '»', f.detalle, gestores_(), 'auto-error:' + nombre);
+      alertar_('urgente', 'Falló la automatización «' + nombreAutomatizacion_(nombre) + '»', f.detalle, destinosOficina_(), 'auto-error:' + nombre);
     }
   });
   return r;
@@ -97,6 +97,24 @@ function nombreAutomatizacion_(clave) {
 
 /* ---------- Destinatarios y alertas ---------- */
 
+/** Mientras Config.oficina_solo_admin = SI, la oficina (pantallas, alertas, reportes) es solo del administrador. */
+function oficinaSoloAdmin_() {
+  return config_().oficina_solo_admin !== 'NO';
+}
+
+function veOficina_(u) {
+  return oficinaSoloAdmin_() ? u.rol === 'admin' : esGestor_(u);
+}
+
+function exigirOficina_(u) {
+  if (!veOficina_(u)) throw new Error('No tienes permiso para esta acción.');
+}
+
+/** Quiénes reciben los avisos de la oficina: solo el admin mientras esté en modo privado. */
+function destinosOficina_() {
+  return oficinaSoloAdmin_() ? admins_() : gestores_();
+}
+
 function gestores_() {
   return usuarios_().filter(x => x.activo === 'SI' && (x.rol === 'admin' || x.rol === 'coordinador')).map(x => x.id);
 }
@@ -106,6 +124,10 @@ function admins_() {
 }
 
 /** Community managers responsables de las redes (Config.responsables_redes, por nombre). */
+function destinosAuditoria_() {
+  return oficinaSoloAdmin_() ? admins_() : responsablesRedes_().concat(gestores_());
+}
+
 function responsablesRedes_() {
   return lista_('responsables_redes').map(n => usuarioPorNombre_(n)).filter(Boolean).map(x => x.id);
 }
@@ -267,7 +289,7 @@ function auditarHistorias_(fecha) {
     });
     if (avisos.length) {
       alertar_('atencion', 'Auditoría de historias: ' + avisos.length + ' pendiente' + (avisos.length > 1 ? 's' : ''), avisos.join('\n'),
-        responsablesRedes_().concat(gestores_()), 'aud-hist:' + fecha);
+        destinosAuditoria_(), 'aud-hist:' + fecha);
     }
     actividadAgente_('auditor', 'Auditoría de historias ' + fecha, avisos.length ? avisos.join(' · ') : 'Todas las cuentas cumplieron', '');
   });
@@ -358,7 +380,7 @@ function auditarPublicaciones_(fecha) {
     });
     if (avisos.length) {
       alertar_('atencion', 'Auditoría de publicaciones: ' + avisos.length + ' pendiente' + (avisos.length > 1 ? 's' : ''), avisos.join('\n'),
-        responsablesRedes_().concat(gestores_()), 'aud-pub:' + fecha);
+        destinosAuditoria_(), 'aud-pub:' + fecha);
     }
     actividadAgente_('auditor', 'Auditoría de publicaciones ' + fecha, avisos.length ? avisos.join(' · ') : 'Sin pendientes', '');
   });
@@ -444,7 +466,7 @@ function reporteEjecutivo_(fecha) {
   const resumen = 'Historias IG: ' + cumpl + '/' + verif + ' cumplieron · Publicaciones: ' + pub.map(r => r.marca + ' ' + r.cantidad + (r.meta !== '' ? '/' + r.meta : '')).join(', ') +
     ' · ' + aprob.length + ' aprobaciones pendientes · ' + vencidas.length + ' tareas vencidas';
   conLock_(() => {
-    notificar_(gestores_(), 'oficina', 'Reporte ejecutivo del ' + fecha.slice(8) + '/' + fecha.slice(5, 7), resumen, '', 'reporte:' + fecha);
+    notificar_(destinosOficina_(), 'oficina', 'Reporte ejecutivo del ' + fecha.slice(8) + '/' + fecha.slice(5, 7), resumen, '', 'reporte:' + fecha);
     actividadAgente_('jefe', 'Reporte ejecutivo ' + fecha, resumen, '');
   });
   try { enviarTelegram_('📊 Reporte ejecutivo ' + fecha + '\n' + resumen); } catch (e) { console.log('Telegram: ' + e.message); }
@@ -455,7 +477,7 @@ function reporteEjecutivo_(fecha) {
 
 function getAuditoria(token, fecha) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   fecha = esFecha_(fecha || '') ? fecha : hoy_();
   const eventos = leerTabla_('Eventos');
   return {
@@ -488,7 +510,7 @@ function getAuditoria(token, fecha) {
 /** «Auditar ahora» desde la interfaz (gestores). cual: historias | publicaciones | reporte | parrilla | analisis. */
 function auditarAhora(token, cual) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   const fn = { historias: () => auditarHistorias_(hoy_()), publicaciones: () => auditarPublicaciones_(hoy_()),
     reporte: () => reporteEjecutivo_(hoy_()), parrilla: () => fotoParrilla_(hoy_()), analisis: () => analizarMetricas_(),
     planificacion: () => planificacionDiaria_(hoy_()) }[cual];
@@ -502,7 +524,7 @@ function auditarAhora(token, cual) {
 /** Registro manual (TikTok, Facebook de Vyc, o algo que la API no vio). */
 function registrarPiezaManual(token, d) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   d = d || {};
   const fecha = esFecha_(d.fecha || '') ? d.fecha : hoy_();
   const hora = esHora_(d.hora || '') ? d.hora : '';
@@ -527,7 +549,7 @@ function registrarPiezaManual(token, d) {
 /** Marca (o desmarca) una historia como promoción de un evento próximo. Borrado lógico de piezas manuales. */
 function editarPiezaAuditoria(token, id, cambios) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   cambios = cambios || {};
   return conLock_(() => {
     const it = leerTabla_('Auditoria_items').find(x => x.id === id);
@@ -547,7 +569,7 @@ function editarPiezaAuditoria(token, id, cambios) {
 /** Responsable y meta de historias por cuenta. */
 function guardarAjustesCuenta(token, d) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   d = d || {};
   return conLock_(() => {
     const c = leerTabla_('Redes_cuentas').find(x => x.id === d.id);
@@ -568,7 +590,7 @@ function guardarAjustesCuenta(token, d) {
 /** Indicadores (Etapa 4): cumplimiento de historias y publicaciones por marca en un rango, y contenido destacado. */
 function getIndicadoresOficina(token, desde, hasta) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   hasta = esFecha_(hasta || '') ? hasta : hoy_();
   desde = esFecha_(desde || '') ? desde : sumarDias_(hasta, -29);
   const res = leerTabla_('Auditoria_resumen').filter(r => r.fecha >= desde && r.fecha <= hasta);

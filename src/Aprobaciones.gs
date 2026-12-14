@@ -14,6 +14,7 @@ const TIPO_APROBACION_TXT = { contenido: 'Contenido', publicacion: 'Publicación
 
 function puedeDecidir_(u, a) {
   if (u.rol === 'admin') return true;
+  if (oficinaSoloAdmin_()) return false;
   if (u.rol !== 'coordinador' || TIPOS_SOLO_ADMIN.indexOf(a.tipo) >= 0) return false;
   return config_().coordinador_puede_aprobar === 'SI';
 }
@@ -31,7 +32,7 @@ function crearAprobacion_(autor, d) {
     decidido_por: '', decidido_en: '', comentario: '', creado: ahora_(), tarea_id: '' };
   if (!a.titulo) throw new Error('Escribe qué se necesita aprobar.');
   agregarFila_('Aprobaciones', a);
-  const deciden = TIPOS_SOLO_ADMIN.indexOf(tipo) >= 0 || config_().coordinador_puede_aprobar !== 'SI' ? admins_() : gestores_();
+  const deciden = oficinaSoloAdmin_() || TIPOS_SOLO_ADMIN.indexOf(tipo) >= 0 || config_().coordinador_puede_aprobar !== 'SI' ? admins_() : gestores_();
   alertar_('aprobacion', 'Requiere aprobación: ' + a.titulo, TIPO_APROBACION_TXT[tipo] + (a.marca ? ' · ' + a.marca : '') +
     (monto ? ' · ' + (moneda === 'PEN' ? 'S/ ' : '$ ') + monto : ''), deciden.filter(id => id !== autor.id), 'aprob:' + a.id);
   log_(autor.id, 'crear_aprobacion', a.id, a.titulo);
@@ -55,20 +56,20 @@ function aprobacionesPara_(u) {
 
 function listarAprobaciones(token) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   return { lista: aprobacionesPara_(u).slice(0, 200), tipos: TIPOS_APROBACION.map(t => [t, TIPO_APROBACION_TXT[t]]), soloAdmin: TIPOS_SOLO_ADMIN };
 }
 
 function crearAprobacion(token, d) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   return conLock_(() => crearAprobacion_(u, d || {}).id);
 }
 
 /** decision: aprobada | rechazada | cambios. Aprobar no ejecuta nada: queda registrado quién y cuándo. */
 function decidirAprobacion(token, id, decision, comentario) {
   const u = sesion_(token);
-  exigirGestor_(u);
+  exigirOficina_(u);
   if (['aprobada', 'rechazada', 'cambios'].indexOf(decision) < 0) throw new Error('Decisión no válida.');
   comentario = texto_(comentario, 1000);
   if (decision !== 'aprobada' && !comentario) throw new Error('Escribe el motivo.');
