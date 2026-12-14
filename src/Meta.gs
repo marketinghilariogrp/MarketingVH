@@ -61,7 +61,15 @@ function conectarMeta() {
     fb_exchange_token: propMeta_('META_TOKEN') }, propMeta_('META_TOKEN'));
   const props = PropertiesService.getScriptProperties();
   props.setProperty('META_TOKEN', j.access_token);
-  props.setProperty('META_TOKEN_VENCE', j.expires_in ? fmt_(new Date(Date.now() + j.expires_in * 1000), 'yyyy-MM-dd') : '');
+  // Si Meta no informa el vencimiento (el token ya era de larga duración), se consulta con debug_token.
+  let vence = j.expires_in ? Date.now() + j.expires_in * 1000 : 0;
+  if (!vence) {
+    try {
+      const d = metaGet_('debug_token', { input_token: j.access_token }, id + '|' + secreto).data || {};
+      vence = Number(d.expires_at || d.data_access_expires_at || 0) * 1000;
+    } catch (e) { /* sin dato: se conserva el anterior */ }
+  }
+  if (vence) props.setProperty('META_TOKEN_VENCE', fmt_(new Date(vence), 'yyyy-MM-dd'));
   const r = vincularCuentasMeta_();
   console.log('Meta conectado. Token válido hasta ' + (props.getProperty('META_TOKEN_VENCE') || 'sin fecha (no vence)') + '. ' + r);
   return r;
@@ -88,7 +96,11 @@ function vincularCuentasMeta_() {
   const limpio = s => normal_(s).replace(/^@/, '').replace(/\s/g, '');
   const vinculadas = [];
   conLock_(() => {
-    leerTabla_('Redes_cuentas').filter(c => c.activo === 'SI' && (c.red === 'Facebook' || c.red === 'Instagram')).forEach(c => {
+    const cuentas = leerTabla_('Redes_cuentas');
+    // Instagram de cada marca: sirve para reconocer su página de Facebook aunque el nombre no coincida.
+    const igDeMarca = {};
+    cuentas.filter(c => c.activo === 'SI' && c.red === 'Instagram').forEach(c => { igDeMarca[c.marca] = limpio(c.usuario); });
+    cuentas.filter(c => c.activo === 'SI' && (c.red === 'Facebook' || c.red === 'Instagram')).forEach(c => {
       const usuario = limpio(c.usuario);
       let id = '';
       let fuente = 'manual';
@@ -98,6 +110,11 @@ function vincularCuentasMeta_() {
         if (c.red === 'Instagram' && ig && limpio(ig.username) === usuario) { id = ig.id; fuente = 'api'; }
         if (c.red === 'Facebook' && (limpio(p.name) === usuario || (c.url && c.url.indexOf(pid) >= 0))) { id = pid; fuente = 'api'; }
       });
+      if (!id && c.red === 'Facebook' && igDeMarca[c.marca]) {
+        const pid = Object.keys(paginas).find(k => paginas[k].instagram_business_account &&
+          limpio(paginas[k].instagram_business_account.username) === igDeMarca[c.marca]);
+        if (pid) { id = pid; fuente = 'api'; }
+      }
       // Instagram de una cuenta profesional ajena (p. ej. Vyc): solo publicaciones públicas.
       if (!id && c.red === 'Instagram') { fuente = 'publica'; }
       c.plataforma_id = id;
