@@ -12,7 +12,7 @@
 
 const AGENTES_INICIALES = [
   ['jefe', 'Jefe de Marketing IA', 'Coordinador',
-    'Consolida y filtra lo que reportan los demás agentes; arma el reporte ejecutivo y prioriza qué necesita decisión humana.',
+    'Conversa con el director en el chat, reparte encargos a los agentes según su función, consolida lo que reportan, arma el reporte ejecutivo y prioriza qué necesita decisión humana.',
     '18:15 reporte ejecutivo', 'Hojas de datos de MarketingVH, correo, Telegram (solo avisos internos)',
     'Lectura de todas las hojas; escribe actividad, notificaciones y reporte', 'Reporte enviado a tiempo; alertas sin ruido'],
   ['auditor', 'Auditor de redes', 'Auditoría',
@@ -229,6 +229,11 @@ function enviarMensajeOficina(token, agenteId, texto) {
 function getOficina(token) {
   const u = sesion_(token);
   exigirOficina_(u);
+  return datosOficina_(u);
+}
+
+/** Datos de la oficina para un usuario que ya tiene permiso (también los usa el Jefe IA). */
+function datosOficina_(u) {
   const nombres = mapaNombres_();
   const agentes = mapaAgentes_();
   const act = leerTabla_('Agentes_actividad');

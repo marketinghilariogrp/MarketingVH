@@ -23,7 +23,7 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - NO se conecta la API de Meta Ads (decisión del usuario). La pauta se lee de sus Google Sheets (Fuentes_pauta),
   reconociendo columnas por encabezado (`COLUMNAS_PAUTA` en Pauta.gs).
 - Equipo actual (oct 2026): Rodrigo, Jefferson (coord.), Gabriela (coord.), Blue, Antony, Renzo y Abigail (practicantes),
-  Chris, Cesi, Deysi (CM y coordinadora, desde 29/10/2026). Fran, Jorge, Challs y Henz ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
+  Chris, Deysi (CM y coordinadora, desde 29/10/2026). Fran, Jorge, Challs, Henz y Cesi (desde 14/12/2026, activo = NO) ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
 - Monedas de pauta: solo Nexo pauta en soles (PEN); el resto en dólares (USD). La cuenta «CA-Huacachina del Norte»
   es de Nexo. NUNCA convertir entre monedas (decisión del usuario): cada monto lleva el símbolo de su cuenta (S/ o $)
   y los totales que mezclan monedas se muestran por separado (`totales_().monedas`, `montoTexto_`).
@@ -70,3 +70,11 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
 - Oficina 3D (VistaOficina3D.html, menú Oficina IA → Oficina 3D o botón «Ver en 3D»): three.js r128 desde cdnjs, usa getOficina
   (mismos permisos que la oficina). Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z).
+  Áreas: Oficina de Jeff (Jefferson usa la cuenta admin; su avatar es el usuario Jefferson), oficina del Jefe IA, sala de reuniones,
+  coworking de agentes y coworking del equipo. Clic en el Jefe IA (o «Hablar con el Jefe IA») abre el chat.
+- Chat con el Jefe IA (JefeIA.gs, VistaJefeIA.html; menú Oficina IA → Chat con el Jefe IA): API de Claude por UrlFetchApp
+  (anthropic-version 2026-10-21, Config.ia_modelo = claude-opus-5-5, ia_esfuerzo = low, fallback de rechazo del servidor).
+  Llave en Propiedades del script ANTHROPIC_API_KEY (la pone el admin; nunca por chat). Herramientas: ver_oficina, ver_auditoria,
+  ver_tareas, encargar_a_agente (auditor/analista/planificador ejecutan su rutina; tendencias con búsqueda web y creativo
+  dejan Hallazgos; comunicacion queda pendiente), registrar_hallazgo, pedir_aprobacion. Nada se publica ni se envía afuera.
+  Costo estimado por respuesta en Jefe_chat.costo_usd; se corta al llegar a Config.ia_tope_mensual_usd (10 por defecto).

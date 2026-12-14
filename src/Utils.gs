@@ -68,6 +68,8 @@ const ESQUEMA = {
   // Entregables de los agentes: tendencias, análisis, propuestas, guiones, planes y resúmenes.
   Hallazgos: ['id', 'agente_id', 'fecha', 'tipo', 'marca', 'plataforma', 'titulo', 'detalle', 'fuente', 'prioridad',
     'estado', 'creado', 'decidido_por', 'tarea_id'],
+  // Chat del director con el Jefe de Marketing IA (Claude); costo estimado por respuesta.
+  Jefe_chat: ['id', 'fecha', 'usuario_id', 'rol', 'texto', 'acciones', 'tokens_entrada', 'tokens_salida', 'costo_usd'],
   Config: ['clave', 'valor', 'descripcion'],
   Log: ['fecha_hora', 'usuario', 'accion', 'id_afectado', 'detalle']
 };

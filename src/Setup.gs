@@ -62,7 +62,12 @@ const CONFIG_INICIAL = [
   ['responsables_redes', 'Gabriela,Deysi', 'Community managers que reciben las alertas de la auditoría (todas las marcas)'],
   ['meta_api_version', 'v27.0', 'Versión de la API de Meta'],
   ['telegram_chat_id', '', 'Chat de Telegram que recibe las alertas urgentes y el reporte (lo llena configurarTelegram)'],
-  ['carpeta_whatsapp', '', 'Carpeta de Drive donde el equipo deja las exportaciones de chat de WhatsApp para el resumen']
+  ['carpeta_whatsapp', '', 'Carpeta de Drive donde el equipo deja las exportaciones de chat de WhatsApp para el resumen'],
+  ['ia_modelo', 'claude-opus-5-5', 'Modelo de Claude del chat con el Jefe de Marketing IA'],
+  ['ia_esfuerzo', 'low', 'Esfuerzo de Claude en el chat (low, medium, high): más alto = respuestas más pensadas y más caras'],
+  ['ia_tope_mensual_usd', '10', 'Tope de gasto mensual en dólares del chat con el Jefe IA (al llegar, el chat se pausa hasta el mes siguiente)'],
+  ['ia_precio_entrada', '4', 'Precio en dólares por millón de tokens de entrada del modelo (para estimar el gasto)'],
+  ['ia_precio_salida', '20', 'Precio en dólares por millón de tokens de salida del modelo (para estimar el gasto)']
 ];
 
 // Equipo actual (octubre 2026). La migración 2 lo deja así y desactiva a quienes ya no están.
