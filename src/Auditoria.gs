@@ -459,18 +459,26 @@ function reporteEjecutivo_(fecha) {
 
   const correos = lista_('correos_reporte');
   let enviados = 0;
-  if (correos.length && config_().notif_correo !== 'NO') {
+  if (correos.length && config_().notif_correo !== 'NO' && config_().oficina_correo === 'SI') {
     MailApp.sendEmail({ to: correos.join(','), name: 'MarketingVH', subject: 'Reporte ejecutivo de marketing · ' + fecha, htmlBody: html });
     enviados = correos.length;
   }
   const resumen = 'Historias IG: ' + cumpl + '/' + verif + ' cumplieron · Publicaciones: ' + pub.map(r => r.marca + ' ' + r.cantidad + (r.meta !== '' ? '/' + r.meta : '')).join(', ') +
     ' · ' + aprob.length + ' aprobaciones pendientes · ' + vencidas.length + ' tareas vencidas';
   conLock_(() => {
-    notificar_(destinosOficina_(), 'oficina', 'Reporte ejecutivo del ' + fecha.slice(8) + '/' + fecha.slice(5, 7), resumen, '', 'reporte:' + fecha);
+    // El reporte completo queda en la campana de MarketingVH (sin correo, salvo Config.oficina_correo = SI).
+    const lineas = ['Historias (Instagram): ' + cumpl + ' de ' + verif + ' cuentas verificables cumplieron la meta.']
+      .concat(hist.map(r => '• ' + r.marca + ': ' + r.cantidad + (r.meta ? '/' + r.meta : '') + ' — ' + r.estado))
+      .concat(promo.length ? ['', 'Promoción de eventos:'].concat(promo.map(r => '• ' + r.marca + ': ' + r.observaciones + ' — ' + r.estado)) : [])
+      .concat(['', 'Publicaciones del día:'], pub.map(r => '• ' + r.marca + ': ' + r.cantidad + (r.meta !== '' ? '/' + r.meta : '') + ' — ' + r.estado))
+      .concat(['', aprob.length + ' aprobaciones pendientes · ' + tareas.length + ' tareas abiertas · ' + vencidas.length + ' vencidas'])
+      .concat(hall.length ? ['', 'Hallazgos:'].concat(hall.slice(0, 8).map(x => '• ' + x.titulo)) : [])
+      .concat(fallidas.length ? ['', 'Automatizaciones con problemas: ' + fallidas.map(a => nombreAutomatizacion_(a.nombre)).join(', ')] : []);
+    notificar_(destinosOficina_(), 'oficina', 'Reporte ejecutivo del ' + fecha.slice(8) + '/' + fecha.slice(5, 7), lineas.join('\n'), '', 'reporte:' + fecha);
     actividadAgente_('jefe', 'Reporte ejecutivo ' + fecha, resumen, '');
   });
   try { enviarTelegram_('📊 Reporte ejecutivo ' + fecha + '\n' + resumen); } catch (e) { console.log('Telegram: ' + e.message); }
-  return { estado: 'ok', detalle: 'Enviado a ' + enviados + ' correos · ' + resumen };
+  return { estado: 'ok', detalle: (enviados ? 'Enviado a ' + enviados + ' correos · ' : 'En la campana de MarketingVH · ') + resumen };
 }
 
 /* ---------- API para la interfaz ---------- */

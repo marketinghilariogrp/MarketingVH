@@ -66,6 +66,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   con retorno OAuth en doGet, YouTube por RSS), VistaOficina.html (Oficina virtual, Auditoría de redes, Aprobaciones).
   Historias: meta 3 solo en Instagram desde 00:00 Lima, ventana 9–12; «No verificable» ≠ «No cumplió»; promoción de evento 5 días antes.
   Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.
+  Avisos de la oficina (tipo 'oficina': auditorías, reporte ejecutivo, plan, aprobaciones) SOLO en la campana: notificar_ los deja
+  con correo = 'omitido' y el reporte no se manda por MailApp, salvo Config.oficina_correo = SI (decisión del usuario, 14/12/2026).
   Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
   exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
 - Oficina en vivo (VistaOficina3D.html, menú Oficina IA → Oficina en vivo): modo Pixel (canvas 2D desde arriba, por defecto; montarOficinaPixel)
