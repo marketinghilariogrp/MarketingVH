@@ -31,8 +31,8 @@ function programaDiario_() {
     ['planificacion', 'hora_planificacion', '09:00', () => planificacionDiaria_(hoy_())],
     ['auditoria_historias', 'hora_auditoria_historias', '14:00', () => auditarHistorias_(hoy_())],
     ['analisis', 'hora_analisis', '16:00', () => analizarMetricas_()],
-    ['auditoria_publicaciones', 'hora_auditoria_publicaciones', '18:30', () => auditarPublicaciones_(hoy_())],
-    ['reporte_ejecutivo', 'hora_reporte_ejecutivo', '18:45', () => reporteEjecutivo_(hoy_())]
+    ['auditoria_publicaciones', 'hora_auditoria_publicaciones', '18:00', () => auditarPublicaciones_(hoy_())],
+    ['reporte_ejecutivo', 'hora_reporte_ejecutivo', '18:15', () => reporteEjecutivo_(hoy_())]
   ];
 }
 

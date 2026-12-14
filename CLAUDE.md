@@ -60,7 +60,7 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   pasar cada <script> por `node --check`.
 - Oficina de marketing inteligente (dic 2026): Meta.gs (Graph API solo lectura; llaves META_APP_ID/META_APP_SECRET/META_TOKEN en
   Propiedades del script, conectarMeta() desde el editor), Auditoria.gs (programador a hora exacta dentro de revisarRecordatorios:
-  8:00 foto parrilla, 9:00 plan, 14:00 historias, 16:00 análisis, 18:30 publicaciones, 18:45 reporte; >3 h tarde no corre;
+  8:00 foto parrilla, 9:00 plan, 14:00 historias, 16:00 análisis, 18:00 publicaciones, 18:15 reporte; >3 h tarde no corre;
   registro en Automatizaciones), Agentes.gs (7 agentes, Hallazgos, chat central en Agentes_actividad), Aprobaciones.gs
   (campaña/presupuesto/estrategia/comercial solo admin; aprobar no ejecuta nada), Integraciones.gs (Telegram, TikTok Display API
   con retorno OAuth en doGet, YouTube por RSS), VistaOficina.html (Oficina virtual, Auditoría de redes, Aprobaciones).
