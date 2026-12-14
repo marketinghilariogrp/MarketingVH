@@ -79,3 +79,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   ver_tareas, encargar_a_agente (auditor/analista/planificador ejecutan su rutina; tendencias con búsqueda web y creativo
   dejan Hallazgos; comunicacion queda pendiente), registrar_hallazgo, pedir_aprobacion. Nada se publica ni se envía afuera.
   Costo estimado por respuesta en Jefe_chat.costo_usd; se corta al llegar a Config.ia_tope_mensual_usd (10 por defecto).
+  DECISIÓN DEL USUARIO (14/12/2026): no paga la API; el Jefe IA conversa en Claude (proyecto MARKETING VH, su plan actual) y
+  reparte con el conector de Sheets: filas en la hoja Encargos (agente_id, accion, instruccion, marca, estado = pendiente,
+  creado_por = Claude). procesarEncargos_ (cada minuto) ejecuta auditar_historias / auditar_publicaciones (auditor),
+  analizar_metricas (analista), planificar_dia (planificador); sin acción solo se anota. Las ideas de creativo/tendencias las
+  escribe Claude directo en Hallazgos (agente_id, tipo idea/tendencia, estado nuevo). Sin llave, la pantalla del chat muestra los encargos.

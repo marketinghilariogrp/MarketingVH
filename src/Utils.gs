@@ -70,6 +70,9 @@ const ESQUEMA = {
     'estado', 'creado', 'decidido_por', 'tarea_id'],
   // Chat del director con el Jefe de Marketing IA (Claude); costo estimado por respuesta.
   Jefe_chat: ['id', 'fecha', 'usuario_id', 'rol', 'texto', 'acciones', 'tokens_entrada', 'tokens_salida', 'costo_usd'],
+  // Bandeja de encargos del Jefe IA (también los escribe Claude desde el proyecto con el conector de Sheets).
+  // estado: pendiente → en_curso → hecho | error. Lo ejecuta procesarEncargos_ (cada minuto, dentro de revisarRecordatorios).
+  Encargos: ['id', 'fecha', 'agente_id', 'accion', 'instruccion', 'marca', 'estado', 'resultado', 'creado_por', 'fin'],
   Config: ['clave', 'valor', 'descripcion'],
   Log: ['fecha_hora', 'usuario', 'accion', 'id_afectado', 'detalle']
 };

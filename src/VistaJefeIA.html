@@ -29,7 +29,27 @@
     </div>`;
   }
 
+  const ESTADO_ENCARGO = { pendiente: 'Pendiente', en_curso: 'En curso', hecho: 'Hecho', error: 'Con error' };
+
+  /** Sin llave de la API: el Jefe conversa en Claude (plan actual) y aquí se ven los encargos que deja en la hoja. */
+  function pintarEncargosJefe(el, d) {
+    const lista = d.encargos || [];
+    el.innerHTML = `
+      <div class="jc">
+        <div class="jc-cab"><b>🧭 Jefe de Marketing IA</b></div>
+        <p class="jc-aviso">Conversa con el Jefe en <b>Claude</b>, en tu proyecto «MARKETING VH», con tu plan actual y sin costo extra.
+          Desde ahí reparte los encargos: aparecen aquí y los agentes los ejecutan solos en un minuto.</p>
+        <div class="jc-lista">
+          ${lista.length ? lista.map(e => `<div class="jc-msg jefe">
+              <div class="jc-texto">${ICONO_AGENTE[e.agente_id] || '🤖'} <b>${esc(e.instruccion)}</b></div>
+              <small>${esc(ESTADO_ENCARGO[e.estado] || e.estado)} · ${esc(fmtHoraCorta(e.fecha))}${e.resultado ? ' · ' + esc(e.resultado) : ''}</small>
+            </div>`).join('') : '<p class="vacio">Todavía no hay encargos.</p>'}
+        </div>
+      </div>`;
+  }
+
   function pintarChatJefe(el, d) {
+    if (!d.configurado) return pintarEncargosJefe(el, d);
     const uso = d.uso || { gastado: 0, tope: 0 };
     el.innerHTML = `
       <div class="jc">
@@ -43,7 +63,6 @@
             Nada se publica ni se envía fuera sin tu aprobación.</p>
             <div class="jc-sug">${SUGERENCIAS_JEFE.map(s => `<button class="btn mini fantasma" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`}
         </div>
-        ${d.configurado ? '' : `<p class="jc-aviso">Falta conectar Claude: guarda la llave <b>ANTHROPIC_API_KEY</b> en Configuración del proyecto → Propiedades del script del editor de Apps Script.</p>`}
         <form class="jc-form" id="jcForm">
           <textarea id="jcTexto" rows="2" placeholder="Escribe al Jefe de Marketing IA…" ${d.configurado ? '' : 'disabled'}></textarea>
           <button class="btn primario" ${d.configurado ? '' : 'disabled'}>Enviar</button>

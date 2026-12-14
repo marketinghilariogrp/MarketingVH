@@ -20,6 +20,47 @@ const AGENTES_EJECUTAN = {
   planificar_dia: ['planificador', 'planificacion', () => planificacionDiaria_(hoy_())]
 };
 
+/* ---------- Bandeja de encargos (sin costo: los escribe Claude desde el proyecto con el conector de Sheets) ---------- */
+
+/**
+ * Ejecuta un encargo pendiente por minuto. Solo acciones internas de la lista AGENTES_EJECUTAN
+ * (auditar historias/publicaciones, analizar métricas, planificar el día); lo demás queda anotado
+ * en la actividad del agente para que lo vea el director. Nada sale de la empresa.
+ */
+function procesarEncargos_() {
+  if (config_().oficina_activa === 'NO') return;
+  const enc = conLock_(() => {
+    const e = leerTabla_('Encargos').find(x => x.estado === 'pendiente');
+    if (!e) return null;
+    e.estado = 'en_curso';
+    escribirFila_('Encargos', e);
+    return e;
+  });
+  if (!enc) return;
+  const agente = mapaAgentes_()[enc.agente_id];
+  const ej = AGENTES_EJECUTAN[enc.accion];
+  let estado = 'hecho', resultado = '';
+  if (!agente) { estado = 'error'; resultado = 'Agente no encontrado: ' + enc.agente_id; }
+  else if (ej && ej[0] !== enc.agente_id) { estado = 'error'; resultado = 'La acción ' + enc.accion + ' corresponde al agente ' + ej[0] + '.'; }
+  else if (ej) {
+    const r = registrarCorrida_(ej[1], ej[2]);
+    estado = r.estado === 'error' ? 'error' : 'hecho';
+    resultado = String(r.detalle || r.estado);
+  } else {
+    resultado = 'Anotado en la actividad del agente.';
+  }
+  conLock_(() => {
+    const e = leerTabla_('Encargos').find(x => x.id === enc.id);
+    if (!e) return;
+    e.estado = estado;
+    e.resultado = resultado.slice(0, 2000);
+    e.fin = ahora_();
+    escribirFila_('Encargos', e);
+    if (agente) actividadAgente_(enc.agente_id, 'Encargo del Jefe IA: ' + String(enc.instruccion || enc.accion).slice(0, 140),
+      resultado.slice(0, 1500), enc.marca || '', estado === 'error' ? 'error' : 'hecho');
+  });
+}
+
 /* ---------- API para la interfaz ---------- */
 
 function getChatJefe(token) {
@@ -29,6 +70,8 @@ function getChatJefe(token) {
   return {
     mensajes: filas.map(x => ({ id: x.id, fecha: x.fecha, rol: x.rol, texto: x.texto, acciones: parsear_(x.acciones, []) })),
     configurado: !!llaveClaude_(),
+    encargos: leerTabla_('Encargos').slice(-15).reverse().map(e => ({ fecha: e.fecha, agente_id: e.agente_id, instruccion: e.instruccion,
+      estado: e.estado, resultado: String(e.resultado || '').slice(0, 300) })),
     uso: usoMes_()
   };
 }
