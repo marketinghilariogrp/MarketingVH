@@ -68,3 +68,5 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.
   Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
   exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
+- Oficina 3D (VistaOficina3D.html, menú Oficina IA → Oficina 3D o botón «Ver en 3D»): three.js r128 desde cdnjs, usa getOficina
+  (mismos permisos que la oficina). Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z).

@@ -64,6 +64,7 @@
       <div class="toolbar">
         <div class="programa">${d.programa.map(p => `<span class="${p.hecha ? 'hecha' : ''}">${p.hecha ? '✓' : '○'} ${esc(p.hora)} ${esc(p.nombre)}</span>`).join('')}</div>
         <div class="controles"><button class="btn" id="bRefOf">↻ Actualizar</button>
+          <button class="btn primario" data-ir="oficina3d">Ver en 3D</button>
           <button class="btn" data-ir="auditoria">Auditoría de redes</button>
           <button class="btn" data-ir="aprobaciones">Aprobaciones${d.aprobaciones.length ? ' (' + d.aprobaciones.length + ')' : ''}</button></div>
       </div>

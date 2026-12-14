@@ -31,6 +31,7 @@
     salir: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
     menu: 'M3 6h18M3 12h18M3 18h18',
     oficina: 'M4 21V10l8-6 8 6v11M9 21v-5h6v5M8 12h.01M16 12h.01',
+    oficina3d: 'M12 2l9 5v10l-9 5-9-5V7zM12 22V12M21 7l-9 5-9-5',
     auditoria: 'M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3M8 11l2 2 4-4',
     aprobaciones: 'M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4'
   };
@@ -220,7 +221,7 @@
         g && ['redes', 'Redes sociales'],
         g && ['informes', 'Informes']
       ]],
-      ['Oficina IA', [S.cfg.oficina && ['oficina', 'Oficina virtual'], S.cfg.oficina && ['auditoria', 'Auditoría de redes'], S.cfg.oficina && ['aprobaciones', 'Aprobaciones']]],
+      ['Oficina IA', [S.cfg.oficina && ['oficina', 'Oficina virtual'], S.cfg.oficina && ['oficina3d', 'Oficina 3D'], S.cfg.oficina && ['auditoria', 'Auditoría de redes'], S.cfg.oficina && ['aprobaciones', 'Aprobaciones']]],
       ['Administración', [g && ['equipo', 'Equipo'], r === 'admin' && ['usuarios', 'Usuarios']]]
     ].map(([grupo, items]) => [grupo, items.filter(Boolean)]).filter(([, items]) => items.length);
   }
