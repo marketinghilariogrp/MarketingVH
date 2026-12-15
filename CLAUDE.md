@@ -23,7 +23,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - NO se conecta la API de Meta Ads (decisión del usuario). La pauta se lee de sus Google Sheets (Fuentes_pauta),
   reconociendo columnas por encabezado (`COLUMNAS_PAUTA` en Pauta.gs).
 - Equipo actual (oct 2026): Rodrigo, Jefferson (coord.), Gabriela (coord.), Blue, Antony, Renzo y Abigail (practicantes),
-  Chris, Cesi, Deysi (CM y coordinadora, desde 29/10/2026). Fran, Jorge, Challs y Henz ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
+  Chris (diseñador), Deysi (CM y coordinadora, desde 29/10/2026). Community managers: Deysi y Gabriela Suárez.
+  Fran, Jorge, Challs, Henz y Cesi ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
 - Monedas de pauta: solo Nexo pauta en soles (PEN); el resto en dólares (USD). La cuenta «CA-Huacachina del Norte»
   es de Nexo. NUNCA convertir entre monedas (decisión del usuario): cada monto lleva el símbolo de su cuenta (S/ o $)
   y los totales que mezclan monedas se muestran por separado (`totales_().monedas`, `montoTexto_`).
@@ -58,3 +59,5 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - OJO HtmlService: al servir la página altera algunos regex como `/\//g` dentro de template literals (rompió todo un <script>).
   Evitarlos (usar split/join). Tras publicar, verificar la página servida: descargar /exec, decodificar userHtml y
   pasar cada <script> por `node --check`.
+- DECISIÓN DEL USUARIO (15/12/2026): en ningún informe, PDF o documento para el equipo se menciona a los agentes IA, al Jefe de
+  Marketing IA ni a Claude. Las recomendaciones van sin autoría de IA (el equipo aún no sabe que existen los agentes).
