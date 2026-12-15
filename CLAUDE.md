@@ -70,11 +70,14 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   con correo = 'omitido' y el reporte no se manda por MailApp, salvo Config.oficina_correo = SI (decisión del usuario, 14/12/2026).
   Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
   exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
-- Oficina en vivo (VistaOficina3D.html, menú Oficina IA → Oficina en vivo): modo Pixel (canvas 2D desde arriba, por defecto; montarOficinaPixel)
-  y modo 3D (localStorage vh_oficina_modo); el 3D usa three.js r128 desde cdnjs. Ambos usan getOficina
-  (mismos permisos que la oficina). Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z).
-  Áreas: Oficina de Jeff (Jefferson usa la cuenta admin; su avatar es el usuario Jefferson), oficina del Jefe IA, sala de reuniones,
-  coworking de agentes y coworking del equipo. Clic en el Jefe IA (o «Hablar con el Jefe IA») abre el chat.
+- Oficina en vivo (VistaOficina3D.html, menú Oficina IA → Oficina en vivo): UNA sola vista (decisión del usuario, 15/12/2026: sin modo
+  Pixel ni 3D antiguo), oficina 3D isométrica con aspecto pixel art (three.js r128 desde cdnjs, cámara ortográfica, render a 1/2 de
+  resolución con image-rendering: pixelated; letras VT323 en capas HTML). Plano por celdas de 1 m con A* (armarPlano/camino):
+  salas arriba (Oficina de Jeff, Jefe IA, reuniones, pausas activas y café), pasillo azul, cubículos del equipo y de agentes.
+  Tu personaje: WASD/flechas, clic o toque en el piso, E = ficha del más cercano; el admin maneja a Jefferson. El resto camina
+  solo (escritorio, reunión, café/agua, pizarra, pausa activa); pausa activa grupal con botón y sola a las 11:00 y 16:00 Lima.
+  Los paseos son animación; estados, tareas y aprobaciones vienen de getOficina (refresco cada minuto sin rearmar la escena).
+  Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z). Clic en el Jefe IA abre el chat.
 - Chat con el Jefe IA (JefeIA.gs, VistaJefeIA.html; menú Oficina IA → Chat con el Jefe IA): API de Claude por UrlFetchApp
   (anthropic-version 2026-10-21, Config.ia_modelo = claude-opus-5-5, ia_esfuerzo = low, fallback de rechazo del servidor).
   Llave en Propiedades del script ANTHROPIC_API_KEY (la pone el admin; nunca por chat). Herramientas: ver_oficina, ver_auditoria,

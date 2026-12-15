@@ -1,15 +1,28 @@
 <script>
 (() => {
-  /* ---------- Oficina virtual en 3D (estilo videojuego) ---------- */
-  // Misma información que la Oficina virtual (getOficina): agentes de IA y equipo con su estado en vivo.
-  // Three.js se carga solo al abrir esta vista. Arrastra para girar, rueda o pellizco para acercar, clic en un avatar para ver su ficha.
+  /* ---------- Oficina en vivo: oficina 3D isométrica, estilo pixel art, navegable ---------- */
+  // Misma información que la Oficina virtual (getOficina): agentes de IA y equipo con su estado real.
+  // Tú caminas con tu personaje (teclado, clic o toque en el piso). El resto camina solo: trabaja en su
+  // escritorio, va a reuniones, al café y hace pausas activas. Los paseos son animación; estados y tareas son reales.
+  // Three.js r128 se carga desde cdnjs solo al abrir la vista. Object3D.add() devuelve el PADRE: usar pon().
 
   const URL_THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
-  const COLOR_ESTADO = { trabajando: 0xf59e0b, al_dia: 0x22c55e, libre: 0x22c55e, con_error: 0xef4444, en_espera: 0x94a3b8,
-    con_pendientes: 0x3b82f6, en_pausa: 0xa855f7 };
-  const O3 = { timer: null, raf: 0, renderer: null };
+  const URL_FUENTE = 'https://fonts.googleapis.com/css2?family=VT323&display=swap';
+  const PX = 2;          // cada pixel del dibujo ocupa 2 px de pantalla (aspecto pixel art)
+  const O3 = { timer: null, raf: 0, renderer: null, zoom: 7, quitar: [] };
+
+  const ESTADO_TXT = { trabajando: ['TRABAJANDO', 'verde'], al_dia: ['AL DÍA', 'verde'], libre: ['LIBRE', 'verde'],
+    con_pendientes: ['CON PENDIENTES', 'azul'], en_espera: ['EN ESPERA', 'gris'], con_error: ['CON ERROR', 'rojo'],
+    en_pausa: ['EN PAUSA', 'morado'] };
+  const ACT_TXT = { pausa: ['PAUSA ACTIVA', 'naranja'], cafe: ['TOMANDO CAFÉ', 'amarillo'], agua: ['TOMANDO AGUA', 'celeste'],
+    reunion: ['REUNIÓN', 'amarillo'], pizarra: ['EN LA PIZARRA', 'amarillo'], pasear: ['ESTIRANDO LAS PIERNAS', 'gris'] };
 
   function cargarThree() {
+    if (!document.getElementById('o3Fuente')) {
+      const l = document.createElement('link');
+      l.id = 'o3Fuente'; l.rel = 'stylesheet'; l.href = URL_FUENTE;
+      document.head.appendChild(l);
+    }
     if (window.THREE) return Promise.resolve();
     if (O3.cargando) return O3.cargando;
     O3.cargando = new Promise((ok, falla) => {
@@ -25,29 +38,28 @@
   VISTAS.oficina3d = {
     titulo: 'Oficina en vivo',
     async pintar() {
-      const modo = localStorage.getItem('vh_oficina_modo') === '3d' ? '3d' : 'pixel';
-      const [d] = await Promise.all([api('getOficina'), modo === '3d' ? cargarThree() : null]);
+      const [d] = await Promise.all([api('getOficina'), cargarThree()]);
       if (S.vista !== 'oficina3d') return;
-      O3.orb = null;
       $('#vista').innerHTML = `
         <div class="o3-caja" id="o3">
           <div class="o3-barra">
             <span><b>Oficina de marketing</b> · <span id="o3Hora">${esc(diaSemana(d.hoy))} ${esc(fmtFecha(d.hoy))} · ${esc(d.ahora)}</span></span>
-            <span class="o3-leyenda">${[['trabajando', 'Trabajando'], ['al_dia', 'Al día'], ['con_pendientes', 'Con pendientes'], ['en_espera', 'En espera'], ['con_error', 'Con error']]
-              .map(([k, t]) => `<i style="background:#${COLOR_ESTADO[k].toString(16).padStart(6, '0')}"></i>${t}`).join('')}</span>
-            <span><span class="o3-modo"><button class="btn mini ${modo === 'pixel' ? 'activo' : ''}" data-modo="pixel">Pixel</button><button class="btn mini ${modo === '3d' ? 'activo' : ''}" data-modo="3d">3D</button></span> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
+            <span><button class="btn mini" id="o3Pausa">🤸 Pausa activa grupal</button> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Centrar">◎ Centrar</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
           </div>
-          <div class="o3-lienzo" id="o3Lienzo"></div>
+          <div class="o3-lienzo" id="o3Lienzo" tabindex="0"></div>
+          <div class="o3-etqs" id="o3Etqs"></div>
+          <div class="o3-ventana" id="o3Feed"></div>
+          <div class="o3-tablero" id="o3Tablero"></div>
+          <div class="o3-aviso" id="o3Aviso" hidden></div>
           <aside class="o3-ficha" id="o3Ficha" hidden></aside>
           <aside class="o3-chat" id="o3ChatPanel" hidden><button class="btn-ico o3-cerrar" id="o3ChatCerrar" aria-label="Cerrar">×</button><div id="o3ChatCuerpo"></div></aside>
-          <p class="o3-ayuda">${modo === '3d' ? 'Arrastra para girar' : 'Arrastra para moverte'} · rueda para acercar · clic en alguien para ver qué hace · clic en el Jefe IA para hablarle</p>
+          <p class="o3-ayuda">WASD o flechas para caminar (Shift corre) · clic o toque en el piso para ir · clic en alguien o tecla E para ver qué hace · rueda para acercar · arrastra para mirar</p>
         </div>`;
       $('#o3Lista').onclick = () => irA('oficina');
       $('#o3Chat').onclick = abrirChat3D;
       $('#o3ChatCerrar').onclick = () => { $('#o3ChatPanel').hidden = true; };
       $('#o3Pantalla').onclick = () => { const c = $('#o3'); if (document.fullscreenElement) document.exitFullscreen(); else if (c.requestFullscreen) c.requestFullscreen(); };
-      document.querySelectorAll('[data-modo]').forEach(b => { b.onclick = () => { localStorage.setItem('vh_oficina_modo', b.dataset.modo); repintar(); }; });
-      if (modo === '3d') montarOficina3D(d); else montarOficinaPixel(d);
+      montarOficina(d);
     }
   };
 
@@ -59,462 +71,968 @@
     montarChatJefe($('#o3ChatCuerpo'));
   }
 
-  /** Ficha de un agente o persona (la usan la vista pixel y la 3D). El Jefe IA abre el chat. */
+  /** Ficha de un agente o persona. El Jefe IA abre el chat. */
   function mostrarFicha(f) {
-    const panel = $("#o3Ficha");
-      if (!f) { panel.hidden = true; return; }
-      if (f.tipo === 'agente' && f.id === 'jefe') { panel.hidden = true; return abrirChat3D(); }
-      panel.hidden = false;
-      panel.innerHTML = f.tipo === 'agente' ? `
-          <button class="btn-ico o3-cerrar" aria-label="Cerrar">×</button>
-          <h3>${ICONO_AGENTE[f.id] || '🤖'} ${esc(f.nombre)}</h3>
-          <p class="sub">${esc(ESTADO_AGENTE[f.estado] || f.estado)}${f.proxima ? ' · próxima ' + esc(f.proxima) : ''} · ${esc(f.horario)}</p>
-          <p>${esc(f.responsabilidades)}</p>
-          ${f.ultima ? `<p><b>${esc(f.ultima.titulo)}</b> <small>${esc(fmtHoraCorta(f.ultima.cuando))}</small></p><p class="o3-detalle">${esc(f.ultima.detalle)}</p>` : '<p class="vacio">Sin actividad todavía.</p>'}
-          ${f.hallazgosNuevos ? `<p><b>${f.hallazgosNuevos}</b> hallazgos sin revisar</p>` : ''}
-          <button class="btn mini" data-o3ir="oficina">Ver en la Oficina virtual</button>`
-        : `
-          <button class="btn-ico o3-cerrar" aria-label="Cerrar">×</button>
-          <h3>${esc(f.nombre)}</h3>
-          <p class="sub">${esc(f.area || '')} · ${esc(ESTADO_AGENTE[f.estado] || f.estado)}</p>
-          ${f.actual ? `<p>▶ Trabajando en: <b>${esc(f.actual)}</b></p>` : '<p class="vacio">Sin tarea en progreso.</p>'}
-          <p>${f.abiertas} tareas abiertas${f.revision ? ' · ' + f.revision + ' en revisión' : ''}${f.vencidas ? ` · <span class="alerta">${f.vencidas} vencidas</span>` : ''}</p>
-          <button class="btn mini" data-o3ir="tareas">Ver su tablero</button>`;
-      panel.onclick = ev => {
-        if (ev.target.closest('.o3-cerrar')) panel.hidden = true;
-        const b = ev.target.closest('[data-o3ir]');
-        if (b) { if (b.dataset.o3ir === 'tareas' && f.id) S.filtro = f.id; irA(b.dataset.o3ir); }
-      };
+    const panel = $('#o3Ficha');
+    if (!f) { panel.hidden = true; return; }
+    if (f.tipo === 'agente' && f.id === 'jefe') { panel.hidden = true; return abrirChat3D(); }
+    panel.hidden = false;
+    panel.innerHTML = f.tipo === 'agente' ? `
+        <button class="btn-ico o3-cerrar" aria-label="Cerrar">×</button>
+        <h3>${ICONO_AGENTE[f.id] || '🤖'} ${esc(f.nombre)}</h3>
+        <p class="sub">${esc(ESTADO_AGENTE[f.estado] || f.estado)}${f.proxima ? ' · próxima ' + esc(f.proxima) : ''} · ${esc(f.horario || '')}</p>
+        <p>${esc(f.responsabilidades || '')}</p>
+        ${f.ultima ? `<p><b>${esc(f.ultima.titulo)}</b> <small>${esc(fmtHoraCorta(f.ultima.cuando))}</small></p><p class="o3-detalle">${esc(f.ultima.detalle)}</p>` : '<p class="vacio">Sin actividad todavía.</p>'}
+        ${f.hallazgosNuevos ? `<p><b>${f.hallazgosNuevos}</b> hallazgos sin revisar</p>` : ''}
+        <button class="btn mini" data-o3ir="oficina">Ver en la Oficina virtual</button>`
+      : `
+        <button class="btn-ico o3-cerrar" aria-label="Cerrar">×</button>
+        <h3>${esc(f.nombre)}</h3>
+        <p class="sub">${esc(f.area || '')} · ${esc(ESTADO_AGENTE[f.estado] || f.estado)}</p>
+        ${f.actual ? `<p>▶ Trabajando en: <b>${esc(f.actual)}</b></p>` : '<p class="vacio">Sin tarea en progreso.</p>'}
+        <p>${f.abiertas} tareas abiertas${f.revision ? ' · ' + f.revision + ' en revisión' : ''}${f.vencidas ? ` · <span class="alerta">${f.vencidas} vencidas</span>` : ''}</p>
+        <button class="btn mini" data-o3ir="tareas">Ver su tablero</button>`;
+    panel.onclick = ev => {
+      if (ev.target.closest('.o3-cerrar')) panel.hidden = true;
+      const b = ev.target.closest('[data-o3ir]');
+      if (b) { if (b.dataset.o3ir === 'tareas' && f.id) S.filtro = f.id; irA(b.dataset.o3ir); }
+    };
   }
 
-  /* ----- utilidades de dibujo ----- */
+  /* ===================== utilidades de dibujo ===================== */
 
-  function texturaTexto(lineas, opts = {}) {
-    const ancho = opts.ancho || 512;
-    const alto = opts.alto || 128;
+  const hash = s => String(s).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+  function rnd(semilla) { let s = semilla >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
+  const azar = (a, b) => a + Math.random() * (b - a);
+
+  /** Textura pequeña dibujada a mano y sin suavizado (se ve pixelada). */
+  function textura(w, h, dibujar, rep) {
     const c = document.createElement('canvas');
-    c.width = ancho; c.height = alto;
-    const g = c.getContext('2d');
-    if (opts.fondo) {
-      g.fillStyle = opts.fondo;
-      const r = 24;
-      g.beginPath();
-      g.moveTo(r, 0); g.lineTo(ancho - r, 0); g.quadraticCurveTo(ancho, 0, ancho, r);
-      g.lineTo(ancho, alto - r); g.quadraticCurveTo(ancho, alto, ancho - r, alto);
-      g.lineTo(r, alto); g.quadraticCurveTo(0, alto, 0, alto - r); g.lineTo(0, r); g.quadraticCurveTo(0, 0, r, 0);
-      g.fill();
-    }
-    g.textAlign = opts.alinear || 'center';
-    g.textBaseline = 'middle';
-    const x = g.textAlign === 'left' ? 24 : ancho / 2;
-    const paso = alto / (lineas.length + 0.6);
-    lineas.forEach((l, i) => {
-      g.font = (l.peso || 'bold') + ' ' + (l.tam || 40) + 'px Arial';
-      g.fillStyle = l.color || '#ffffff';
-      g.fillText(String(l.t).slice(0, l.max || 40), x, paso * (i + 0.8));
-    });
+    c.width = w; c.height = h;
+    dibujar(c.getContext('2d'), w, h);
     const t = new THREE.CanvasTexture(c);
-    t.anisotropy = 4;
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
     return t;
   }
-
-  function cartel(lineas, opts = {}) {
-    const mat = new THREE.SpriteMaterial({ map: texturaTexto(lineas, opts), transparent: true, depthWrite: false });
-    const s = new THREE.Sprite(mat);
-    const ancho = opts.escala || 1.6;
-    s.scale.set(ancho, ancho * (opts.alto || 128) / (opts.ancho || 512), 1);
-    return s;
+  const MATS = {};
+  function mat(color, extra) {
+    const k = color + JSON.stringify(extra || {});
+    if (!extra || !extra.map) { if (MATS[k]) return MATS[k]; }
+    const m = new THREE.MeshLambertMaterial(Object.assign({ color: color }, extra || {}));
+    if (!extra || !extra.map) MATS[k] = m;
+    return m;
   }
-
-  const mat = (color, extra = {}) => new THREE.MeshStandardMaterial(Object.assign({ color: color, roughness: 0.7, metalness: 0.05 }, extra));
-  function caja(w, h, p, material) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, p), material); m.castShadow = true; m.receiveShadow = true; return m; }
-  function cilindro(rArr, rAb, h, material, lados = 16) { const m = new THREE.Mesh(new THREE.CylinderGeometry(rArr, rAb, h, lados), material); m.castShadow = true; return m; }
-  function esfera(r, material) { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 16), material); m.castShadow = true; return m; }
-  // Object3D.add devuelve el padre: este helper agrega y ubica el hijo.
+  const brillo = color => new THREE.MeshBasicMaterial({ color: color });
+  function caja(w, h, p, material, sombra = true) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, p), material);
+    m.castShadow = sombra; m.receiveShadow = true;
+    return m;
+  }
   function pon(padre, hijo, x, y, z) { padre.add(hijo); hijo.position.set(x, y, z); return hijo; }
-
-  /* ----- mobiliario ----- */
-
-  function escritorio(colorPantalla) {
-    const g = new THREE.Group();
-    const madera = mat(0xc8a27a);
-    pon(g, caja(1.6, 0.08, 0.8, madera), 0, 0.75, 0);
-    [[-0.72, -0.32], [0.72, -0.32], [-0.72, 0.32], [0.72, 0.32]].forEach(([x, z]) => { pon(g, cilindro(0.03, 0.03, 0.75, mat(0x444444)), x, 0.375, z); });
-    const monitor = caja(0.7, 0.42, 0.04, mat(0x1f2937));
-    monitor.position.set(0, 1.08, -0.25);
-    g.add(monitor);
-    const pantalla = new THREE.Mesh(new THREE.PlaneGeometry(0.64, 0.36), new THREE.MeshStandardMaterial({ color: colorPantalla, emissive: colorPantalla, emissiveIntensity: 0.6 }));
-    pantalla.position.set(0, 1.08, -0.228);
-    g.add(pantalla);
-    pon(g, cilindro(0.03, 0.05, 0.2, mat(0x374151)), 0, 0.88, -0.25);
-    pon(g, caja(0.5, 0.02, 0.16, mat(0x111827)), 0, 0.8, 0.05);
-    // silla
-    const silla = new THREE.Group();
-    pon(silla, caja(0.5, 0.08, 0.5, mat(0x334155)), 0, 0.48, 0);
-    pon(silla, caja(0.5, 0.5, 0.06, mat(0x334155)), 0, 0.75, 0.24);
-    pon(silla, cilindro(0.04, 0.04, 0.44, mat(0x111111)), 0, 0.22, 0);
-    silla.position.set(0, 0, 0.75);
-    g.add(silla);
-    g.userData.pantalla = pantalla;
-    return g;
-  }
-
-  function planta() {
-    const g = new THREE.Group();
-    pon(g, cilindro(0.22, 0.17, 0.4, mat(0xb45309)), 0, 0.2, 0);
-    const hojas = mat(0x16a34a);
-    [[0, 0.75, 0, 0.32], [0.15, 0.6, 0.1, 0.22], [-0.14, 0.62, -0.08, 0.24]].forEach(([x, y, z, r]) => { pon(g, esfera(r, hojas), x, y, z); });
-    return g;
-  }
-
-  function arbol() {
-    const g = new THREE.Group();
-    pon(g, cilindro(0.18, 0.24, 1.2, mat(0x7c4a1e)), 0, 0.6, 0);
-    const copa = mat(0x15803d);
-    pon(g, esfera(0.9, copa), 0, 1.7, 0);
-    pon(g, esfera(0.65, mat(0x16a34a)), 0.35, 2.3, 0.1);
-    return g;
-  }
-
-  function estante() {
-    const g = new THREE.Group();
-    const madera = mat(0x78350f);
-    pon(g, caja(1.6, 2, 0.4, madera), 0, 1, 0);
-    const colores = [0xdc2626, 0x2563eb, 0x16a34a, 0xca8a04, 0x7c3aed];
-    [0.45, 1.05, 1.6].forEach((y, f) => {
-      for (let i = 0; i < 5; i++) pon(g, caja(0.18, 0.36, 0.3, mat(colores[(i + f) % 5])), -0.55 + i * 0.27, y, 0.08);
-    });
-    return g;
-  }
-
-  function sofa(color) {
-    const g = new THREE.Group();
-    const tela = mat(color);
-    pon(g, caja(2, 0.4, 0.8, tela), 0, 0.3, 0);
-    pon(g, caja(2, 0.6, 0.2, tela), 0, 0.7, -0.35);
-    pon(g, caja(0.2, 0.5, 0.8, tela), -0.95, 0.5, 0);
-    pon(g, caja(0.2, 0.5, 0.8, tela), 0.95, 0.5, 0);
-    return g;
-  }
-
-  function sillaSuelta() {
-    const g = new THREE.Group();
-    pon(g, caja(0.5, 0.08, 0.5, mat(0x334155)), 0, 0.48, 0);
-    pon(g, caja(0.5, 0.5, 0.06, mat(0x334155)), 0, 0.75, 0.24);
-    pon(g, cilindro(0.04, 0.04, 0.44, mat(0x111111)), 0, 0.22, 0);
-    return g;
-  }
-
-  /* ----- avatares ----- */
-
-  const PIELES = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
-  const PELOS = [0x1f1300, 0x3b2314, 0x6b4423, 0x111111, 0x8a5a2b];
-  const ROPA_AREA = { 'Audiovisual': 0x2563eb, 'Diseño gráfico': 0xdb2777, 'Social Media': 0x7c3aed, 'Community Manager': 0x0d9488, 'Trafficker': 0xea580c, 'Dirección': 0x111827 };
-  const hash = s => String(s).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
-
-  function persona(p) {
-    const g = new THREE.Group();
-    const h = hash(p.nombre);
-    const ropa = mat(ROPA_AREA[p.area] || [0x0ea5e9, 0x65a30d, 0x9333ea, 0xdc2626][h % 4]);
-    const piel = mat(PIELES[h % PIELES.length]);
-    const torso = cilindro(0.2, 0.24, 0.55, ropa);
-    torso.position.y = 0.88;
-    g.add(torso);
-    const cabeza = esfera(0.17, piel);
-    cabeza.position.y = 1.32;
-    g.add(cabeza);
-    const pelo = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(PELOS[(h >>> 3) % PELOS.length]));
-    pelo.position.y = 1.34;
-    pelo.rotation.x = -0.2;
-    g.add(pelo);
-    [-0.27, 0.27].forEach(x => { const b = cilindro(0.06, 0.06, 0.5, ropa); b.position.set(x, 0.9, -0.12); b.rotation.x = -1.0; g.add(b); });
-    [-0.1, 0.1].forEach(x => { const pi = cilindro(0.08, 0.08, 0.5, mat(0x1e293b)); pi.position.set(x, 0.48, -0.22); pi.rotation.x = Math.PI / 2; g.add(pi); });
-    g.userData.cabeza = cabeza;
-    return g;
-  }
-
-  function robot(a) {
-    const g = new THREE.Group();
-    const metal = mat(0xe2e8f0, { metalness: 0.15, roughness: 0.4 });
-    const color = COLOR_ESTADO[a.estado] || 0x94a3b8;
-    const cuerpo = caja(0.42, 0.5, 0.32, metal);
-    cuerpo.position.y = 0.95;
-    g.add(cuerpo);
-    const pecho = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 0.9 }));
-    pecho.position.set(0, 1.0, -0.161);
-    pecho.rotation.y = Math.PI;
-    g.add(pecho);
-    const cabeza = caja(0.36, 0.3, 0.3, metal);
-    cabeza.position.y = 1.4;
-    g.add(cabeza);
-    const visor = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.1), new THREE.MeshStandardMaterial({ color: 0x0ea5e9, emissive: 0x38bdf8, emissiveIntensity: 1 }));
-    visor.position.set(0, 1.42, -0.151);
-    visor.rotation.y = Math.PI;
-    g.add(visor);
-    pon(g, cilindro(0.015, 0.015, 0.18, mat(0x64748b)), 0, 1.64, 0);
-    const luz = esfera(0.05, new THREE.MeshStandardMaterial({ color: color, emissive: color, emissiveIntensity: 1.2 }));
-    luz.position.set(0, 1.76, 0);
-    g.add(luz);
-    [-0.29, 0.29].forEach(x => { const b = cilindro(0.05, 0.05, 0.42, metal); b.position.set(x, 0.95, -0.1); b.rotation.x = -0.9; g.add(b); });
-    g.userData.cabeza = cabeza;
-    g.userData.luz = luz;
-    return g;
-  }
-
-  function anillo(estado) {
-    const color = COLOR_ESTADO[estado] || 0x94a3b8;
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.45, 0.55, 32), new THREE.MeshBasicMaterial({ color: color, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.y = 0.02;
+  function plano(w, p, material, y) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, p), material);
+    m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true;
     return m;
   }
 
-  /* ----- escena ----- */
+  function texBaldosa() {
+    return textura(32, 32, (g) => {
+      const r = rnd(5);
+      [[0, 0, '#c9c4b4'], [16, 0, '#bfbaa9'], [0, 16, '#bfbaa9'], [16, 16, '#c9c4b4']].forEach(([x, y, c]) => {
+        g.fillStyle = c; g.fillRect(x, y, 16, 16);
+        g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(x, y, 16, 1); g.fillRect(x, y, 1, 16);
+        g.fillStyle = '#9c978a'; g.fillRect(x, y + 15, 16, 1); g.fillRect(x + 15, y, 1, 16);
+      });
+      for (let i = 0; i < 40; i++) { g.fillStyle = r() < 0.5 ? 'rgba(0,0,0,.05)' : 'rgba(255,255,255,.08)'; g.fillRect(Math.floor(r() * 32), Math.floor(r() * 32), 1, 1); }
+    });
+  }
+  function texAlfombra(base, claro, oscuro, semilla) {
+    return textura(16, 16, (g) => {
+      const r = rnd(semilla || 9);
+      g.fillStyle = base; g.fillRect(0, 0, 16, 16);
+      for (let i = 0; i < 60; i++) { g.fillStyle = r() < 0.5 ? claro : oscuro; g.fillRect(Math.floor(r() * 16), Math.floor(r() * 16), 1, 1); }
+    });
+  }
+  function texCodigo(semilla) {
+    return textura(32, 40, (g) => {
+      const r = rnd(semilla);
+      g.fillStyle = '#0b1a24'; g.fillRect(0, 0, 32, 40);
+      const cols = ['#4ade80', '#38bdf8', '#facc15', '#a78bfa', '#94a3b8', '#4ade80'];
+      for (let y = 1; y < 40; y += 2) {
+        let x = 1 + Math.floor(r() * 4) * 2;
+        const n = 1 + Math.floor(r() * 3);
+        for (let k = 0; k < n && x < 30; k++) { const w = 2 + Math.floor(r() * 8); g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(x, y, Math.min(w, 31 - x), 1); x += w + 1; }
+      }
+    }, [1, 0.5]);
+  }
+  function texTablero() {
+    return textura(64, 32, (g) => {
+      g.fillStyle = '#0c1f2c'; g.fillRect(0, 0, 64, 32);
+      g.fillStyle = '#38bdf8'; g.fillRect(2, 2, 60, 2);
+      [8, 14, 6, 18, 12, 20, 16, 22].forEach((h, i) => { g.fillStyle = i % 2 ? '#4ade80' : '#22d3ee'; g.fillRect(4 + i * 4, 28 - h, 3, h); });
+      g.strokeStyle = '#facc15'; g.beginPath(); g.moveTo(38, 24); g.lineTo(44, 16); g.lineTo(50, 19); g.lineTo(60, 8); g.stroke();
+      g.fillStyle = '#f472b6'; g.fillRect(38, 26, 22, 2);
+    });
+  }
+  function texPizarra() {
+    return textura(32, 20, (g) => {
+      g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, 32, 20);
+      [['#fde047', 3, 3], ['#86efac', 10, 3], ['#fda4af', 17, 4], ['#fde047', 24, 3], ['#86efac', 4, 11], ['#93c5fd', 12, 12], ['#fde047', 20, 11]]
+        .forEach(([c, x, y]) => { g.fillStyle = c; g.fillRect(x, y, 5, 5); });
+      g.fillStyle = '#334155'; g.fillRect(2, 18, 20, 1);
+    });
+  }
+  function texCajones(color, n) {
+    return textura(8, 16, (g) => {
+      g.fillStyle = color; g.fillRect(0, 0, 8, 16);
+      for (let i = 0; i < n; i++) { const y = Math.floor(i * 16 / n); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, y, 8, 1); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(3, y + 2, 2, 1); }
+    });
+  }
 
-  function montarOficina3D(d) {
+  /* ===================== mobiliario ===================== */
+
+  const C = {
+    madera: 0xc8743a, maderaOsc: 0xa65a28, panel: 0x8fb1ad, marco: 0x4b5d63, metal: 0x8e979d, negro: 0x23272e,
+    silla: 0x2f3a4a, monitor: 0x1d232b, muro: 0xa9cdbf, muroBase: 0x5d7f78, muroTope: 0x2d3b3a, vidrio: 0xbfe3e8
+  };
+
+  function sillaOficina() {
+    const g = new THREE.Group();
+    const m = mat(C.silla);
+    pon(g, caja(0.5, 0.08, 0.5, m), 0, 0.45, 0);
+    pon(g, caja(0.48, 0.55, 0.08, m), 0, 0.78, -0.24);
+    pon(g, caja(0.06, 0.38, 0.06, mat(C.negro)), 0, 0.24, 0);
+    pon(g, caja(0.56, 0.04, 0.08, mat(C.negro)), 0, 0.04, 0);
+    pon(g, caja(0.08, 0.04, 0.56, mat(C.negro)), 0, 0.04, 0);
+    [-1, 1].forEach(s => pon(g, caja(0.06, 0.05, 0.34, m), s * 0.27, 0.62, 0));
+    return g;
+  }
+  function sillaMadera() {
+    const g = new THREE.Group();
+    const m = mat(0x9a4a2a);
+    pon(g, caja(0.48, 0.07, 0.46, m), 0, 0.46, 0);
+    pon(g, caja(0.48, 0.5, 0.07, m), 0, 0.74, -0.22);
+    [[-0.2, -0.19], [0.2, -0.19], [-0.2, 0.19], [0.2, 0.19]].forEach(([x, z]) => pon(g, caja(0.06, 0.44, 0.06, m), x, 0.22, z));
+    return g;
+  }
+  function monitor(semilla) {
+    const g = new THREE.Group();
+    pon(g, caja(0.62, 0.4, 0.05, mat(C.monitor)), 0, 0.27, 0);
+    const tex = texCodigo(semilla);
+    const p = pon(g, new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.34), new THREE.MeshBasicMaterial({ map: tex })), 0, 0.27, 0.027);
+    pon(g, caja(0.06, 0.12, 0.06, mat(C.monitor)), 0, 0.06, -0.02);
+    pon(g, caja(0.24, 0.02, 0.16, mat(C.monitor)), 0, 0.01, -0.02);
+    g.userData.tex = tex; g.userData.pantalla = p;
+    return g;
+  }
+  function archivador(alto) {
+    const m = mat(0xffffff, { map: texCajones('#8e979d', Math.round(alto / 0.36)) });
+    const g = new THREE.Group();
+    const c = pon(g, caja(0.5, alto, 0.55, [mat(C.metal), mat(C.metal), mat(0xa3abb0), mat(C.metal), m, mat(C.metal)]), 0, alto / 2, 0);
+    c.material = [mat(C.metal), mat(C.metal), mat(0xa3abb0), mat(C.metal), m, mat(C.metal)];
+    return g;
+  }
+  function planta(grande) {
+    const g = new THREE.Group();
+    const s = grande ? 1.4 : 1;
+    pon(g, caja(0.36 * s, 0.38 * s, 0.36 * s, mat(0x8a5a3c)), 0, 0.19 * s, 0);
+    const h1 = mat(0x2f8f4e), h2 = mat(0x3fae5f), h3 = mat(0x237a40);
+    [[0, 0.62, 0, 0.42, h1], [0.14, 0.82, 0.08, 0.3, h2], [-0.13, 0.78, -0.1, 0.3, h3], [0.02, 1.0, -0.02, 0.24, h2]]
+      .forEach(([x, y, z, r, m]) => pon(g, caja(r * s, r * s, r * s, m), x * s, y * s, z * s).rotation.y = 0.6);
+    return g;
+  }
+  function carpetas(g, x, z) {
+    [0xdc2626, 0x2563eb, 0xf2c94c].forEach((c, i) => pon(g, caja(0.06, 0.26, 0.22, mat(c)), x + i * 0.07, 0.92, z));
+  }
+
+  /** Cubículo como el de la referencia: escritorio naranja, dos monitores, paneles bajos y archivador. */
+  function cubiculo(semilla) {
+    const g = new THREE.Group();   // origen = esquina trasera izquierda del cubículo (3 x 3 m)
+    const panel = mat(C.panel), marco = mat(C.marco);
+    pon(g, caja(3, 1.25, 0.08, panel), 1.5, 0.625, 0.05);
+    pon(g, caja(3.02, 0.05, 0.1, marco), 1.5, 1.27, 0.05);
+    pon(g, caja(0.08, 1.25, 2.3, panel), 0.05, 0.625, 1.15);
+    pon(g, caja(0.1, 0.05, 2.32, marco), 0.05, 1.27, 1.15);
+    pon(g, caja(0.1, 1.27, 0.1, marco), 0.05, 0.635, 2.3);
+    // escritorio
+    pon(g, caja(2.6, 0.06, 0.8, mat(C.madera)), 1.45, 0.76, 0.52);
+    pon(g, caja(2.6, 0.03, 0.82, mat(C.maderaOsc)), 1.45, 0.72, 0.52);
+    pon(g, caja(0.05, 0.72, 0.76, mat(C.maderaOsc)), 0.2, 0.36, 0.52);
+    const caj = mat(0xffffff, { map: texCajones('#b5652a', 3) });
+    const ped = pon(g, caja(0.48, 0.72, 0.76, mat(C.maderaOsc)), 2.45, 0.36, 0.52);
+    ped.material = [mat(C.maderaOsc), mat(C.maderaOsc), mat(C.madera), mat(C.maderaOsc), caj, mat(C.maderaOsc)];
+    pon(g, caja(0.24, 0.48, 0.46, mat(0x4a5058)), 0.45, 0.24, 0.5);
+    const m1 = pon(g, monitor(semilla), 1.05, 0.79, 0.3); m1.rotation.y = 0.18;
+    const m2 = pon(g, monitor(semilla + 7), 1.75, 0.79, 0.3); m2.rotation.y = -0.18;
+    pon(g, caja(0.5, 0.025, 0.16, mat(0x2a2f36)), 1.4, 0.8, 0.72);
+    pon(g, caja(0.07, 0.025, 0.1, mat(0x2a2f36)), 1.82, 0.8, 0.74);
+    pon(g, caja(0.08, 0.1, 0.08, mat(0xf8fafc)), 0.55, 0.84, 0.75);
+    carpetas(g, 2.25, 0.3);
+    const arch = pon(g, archivador(1.08), 2.55, 0, 1.55); arch.rotation.y = -Math.PI / 2;
+    const silla = pon(g, sillaOficina(), 1.5, 0, 1.5); silla.rotation.y = Math.PI;
+    g.userData.pantallas = [m1.userData, m2.userData];
+    return g;
+  }
+
+  /* ===================== personajes ===================== */
+
+  const PIELES = [0xf1c27d, 0xe0ac69, 0xc68642, 0x8d5524, 0xffdbac];
+  const PELOS = [0x1f1300, 0x3b2314, 0x6b4423, 0x111111, 0x8a5a2b, 0xb4462b];
+  const ROPA = [0x2b2f3a, 0x1f3b5c, 0x3a2f4f, 0x24433a, 0x4a3326, 0x30343c];
+  const CORBATA = [0xb91c1c, 0x1d4ed8, 0x15803d, 0xca8a04, 0x7c3aed];
+  const LARGO = /^(gabriela|abigail|cesi|deysi|chris|blue)/i;   // peinado largo (solo apariencia)
+
+  function personaje(info, opts = {}) {
+    const h = hash(info.nombre || info.id);
+    const ropa = mat(opts.agente ? 0x26303d : ROPA[h % ROPA.length]);
+    const pantalon = mat(opts.agente ? 0x1b222c : 0x1e2430);
+    const piel = mat(opts.agente ? 0xcfd8e3 : PIELES[(h >>> 2) % PIELES.length]);
+    const pelo = mat(opts.agente ? 0x64748b : PELOS[(h >>> 5) % PELOS.length]);
+    const g = new THREE.Group();
+    const cuerpo = pon(g, new THREE.Group(), 0, 0, 0);
+    const pierna = s => {
+      const p = pon(cuerpo, new THREE.Group(), s * 0.11, 0.78, 0);
+      pon(p, caja(0.17, 0.72, 0.2, pantalon), 0, -0.36, 0);
+      pon(p, caja(0.18, 0.08, 0.27, mat(0x15171c)), 0, -0.74, 0.04);
+      return p;
+    };
+    const piernaI = pierna(-1), piernaD = pierna(1);
+    const torso = pon(cuerpo, new THREE.Group(), 0, 0.78, 0);
+    pon(torso, caja(0.5, 0.62, 0.28, ropa), 0, 0.31, 0);
+    pon(torso, caja(0.14, 0.3, 0.01, mat(0xf1f5f9), false), 0, 0.46, 0.145);
+    pon(torso, caja(0.06, 0.28, 0.015, opts.agente ? brillo(0x22d3ee) : mat(CORBATA[(h >>> 3) % CORBATA.length]), false), 0, 0.4, 0.152);
+    const brazo = s => {
+      const b = pon(torso, new THREE.Group(), s * 0.32, 0.56, 0);
+      pon(b, caja(0.13, 0.56, 0.16, ropa), 0, -0.26, 0);
+      pon(b, caja(0.11, 0.1, 0.12, piel), 0, -0.58, 0);
+      return b;
+    };
+    const brazoI = brazo(-1), brazoD = brazo(1);
+    const taza = pon(brazoD, caja(0.1, 0.12, 0.1, mat(0xf8fafc)), 0, -0.66, 0.06);
+    taza.visible = false;
+    const cabeza = pon(torso, new THREE.Group(), 0, 0.62, 0);
+    pon(cabeza, caja(0.34, 0.34, 0.32, piel), 0, 0.18, 0);
+    if (opts.agente) {
+      pon(cabeza, caja(0.28, 0.07, 0.01, brillo(0x22d3ee), false), 0, 0.2, 0.162);
+      pon(cabeza, caja(0.03, 0.16, 0.03, mat(0x64748b)), 0, 0.43, 0);
+      g.userData.luz = pon(cabeza, caja(0.08, 0.08, 0.08, brillo(0x4ade80), false), 0, 0.53, 0);
+      pon(cabeza, caja(0.36, 0.06, 0.34, pelo), 0, 0.36, 0);
+    } else {
+      [-1, 1].forEach(s => pon(cabeza, caja(0.05, 0.06, 0.01, mat(0x1b1b1b), false), s * 0.08, 0.2, 0.162));
+      pon(cabeza, caja(0.37, 0.1, 0.35, pelo), 0, 0.38, -0.005);
+      pon(cabeza, caja(0.37, 0.22, 0.08, pelo), 0, 0.26, -0.14);
+      if (LARGO.test(info.nombre || '')) {
+        pon(cabeza, caja(0.38, 0.46, 0.1, pelo), 0, 0.12, -0.15);
+        [-1, 1].forEach(s => pon(cabeza, caja(0.05, 0.36, 0.2, pelo), s * 0.185, 0.16, -0.05));
+      } else {
+        [-1, 1].forEach(s => pon(cabeza, caja(0.04, 0.12, 0.22, pelo), s * 0.185, 0.3, -0.06));
+      }
+    }
+    // caja invisible para hacer clic fácil
+    const toque = pon(g, new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.9, 0.8), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })), 0, 0.95, 0);
+    g.userData.partes = { cuerpo, piernaI, piernaD, torso, brazoI, brazoD, cabeza, taza, toque };
+    return g;
+  }
+
+  /** Pose de cada parte según la animación; se suaviza para que no salte. */
+  function animar(c, t, dt) {
+    const p = c.g.userData.partes;
+    const o = { pI: 0, pD: 0, bIx: 0, bIz: 0, bDx: 0, bDz: 0, y: 0, rz: 0, ry: 0, tx: 0, cz: 0, cx: 0 };
+    const f = c.fase;
+    switch (c.anim) {
+      case 'caminar': {
+        const w = t * (c.corre ? 13 : 9) + f;
+        o.pI = Math.sin(w) * 0.65; o.pD = -o.pI; o.bIx = -o.pI * 0.8; o.bDx = o.pI * 0.8; o.y = Math.abs(Math.cos(w)) * 0.04;
+        break;
+      }
+      case 'escribir':
+        o.pI = o.pD = -Math.PI / 2; o.y = -0.3;
+        o.bIx = -1.2 + Math.sin(t * 17 + f) * 0.07; o.bDx = -1.2 + Math.sin(t * 17 + f + 2) * 0.07; o.tx = 0.1; o.cx = 0.15 + Math.sin(t * 0.7 + f) * 0.05;
+        break;
+      case 'sentado':
+        o.pI = o.pD = -Math.PI / 2; o.y = -0.3; o.bIx = o.bDx = -0.5; o.cz = Math.sin(t * 0.6 + f) * 0.06;
+        break;
+      case 'estirar': {
+        const k = Math.floor(((t + f) % 16) / 4);
+        const s = Math.sin((t + f) * 2.2);
+        if (k === 0) { o.bIx = o.bDx = -Math.PI * 0.97; o.rz = s * 0.18; }
+        else if (k === 1) { o.bIz = -Math.PI / 2; o.bDz = Math.PI / 2; o.ry = s * 0.6; }
+        else if (k === 2) { const q = (s + 1) / 2; o.y = -0.22 * q; o.pI = o.pD = -0.7 * q; o.bIx = o.bDx = -Math.PI / 2; o.tx = 0.25 * q; }
+        else { o.bIx = -Math.PI / 2 + s * 0.9; o.bDx = -Math.PI / 2 - s * 0.9; o.cz = s * 0.3; }
+        break;
+      }
+      case 'tomar': {
+        const sube = ((t + f) % 5) < 1.4;
+        o.bDx = sube ? -2.3 : -0.9; o.bDz = sube ? 0.35 : 0; o.cx = sube ? -0.2 : 0;
+        break;
+      }
+      case 'gesto':
+        o.bDx = -1.9 + Math.sin(t * 3 + f) * 0.35; o.bDz = 0.2; o.cz = Math.sin(t * 1.3) * 0.08;
+        break;
+      default:
+        o.bIz = -0.04; o.bDz = 0.04; o.cz = Math.sin(t * 0.5 + f) * 0.05; o.y = Math.sin(t * 2 + f) * 0.008;
+    }
+    const k = Math.min(1, dt * 12);
+    const L = (obj, prop, v) => { obj[prop] += (v - obj[prop]) * k; };
+    L(p.piernaI.rotation, 'x', o.pI); L(p.piernaD.rotation, 'x', o.pD);
+    L(p.brazoI.rotation, 'x', o.bIx); L(p.brazoI.rotation, 'z', o.bIz);
+    L(p.brazoD.rotation, 'x', o.bDx); L(p.brazoD.rotation, 'z', o.bDz);
+    L(p.cuerpo.position, 'y', o.y); L(p.torso.rotation, 'z', o.rz); L(p.torso.rotation, 'y', o.ry); L(p.torso.rotation, 'x', o.tx);
+    L(p.cabeza.rotation, 'z', o.cz); L(p.cabeza.rotation, 'x', o.cx);
+    p.taza.visible = c.anim === 'tomar';
+  }
+
+  /* ===================== plano de la oficina ===================== */
+  // Celdas de 1 m. Arriba (z 0–6) las salas, z 7 muros con puertas, z 8–9 pasillo, desde z 10 los cubículos.
+
+  const COL_EQUIPO = [1, 5, 9, 13];
+  const COL_AGENTES = [20, 24, 28];
+
+  function armarPlano(nEquipo, nAgentes) {
+    const filas = Math.max(2, Math.ceil(nEquipo / COL_EQUIPO.length), Math.ceil(nAgentes / COL_AGENTES.length));
+    const W = 33, H = 10 + filas * 4 + 1;
+    const bloq = new Uint8Array(W * H);
+    const P = { W, H, filas, bloq, lugares: [], escritorios: { equipo: [], agentes: [] } };
+    P.cerrar = (x, z) => { if (x >= 0 && z >= 0 && x < W && z < H) bloq[z * W + x] = 1; };
+    P.abrir = (x, z) => { if (x >= 0 && z >= 0 && x < W && z < H) bloq[z * W + x] = 0; };
+    P.libre = (x, z) => x >= 0 && z >= 0 && x < W && z < H && !bloq[z * W + x];
+    return P;
+  }
+
+  /** Busca el camino entre dos celdas (A*, 8 direcciones sin cortar esquinas). */
+  function camino(P, ax, az, bx, bz) {
+    if (!P.libre(bx, bz)) return null;
+    const W = P.W, N = W * P.H;
+    const gC = new Float32Array(N).fill(Infinity), de = new Int32Array(N).fill(-1), cerrado = new Uint8Array(N);
+    const ini = az * W + ax, fin = bz * W + bx;
+    const hh = i => { const x = i % W, z = (i - x) / W; const dx = Math.abs(x - bx), dz = Math.abs(z - bz); return Math.max(dx, dz) + 0.41 * Math.min(dx, dz); };
+    const abiertos = [ini];
+    gC[ini] = 0;
+    while (abiertos.length) {
+      let mi = 0;
+      for (let i = 1; i < abiertos.length; i++) if (gC[abiertos[i]] + hh(abiertos[i]) < gC[abiertos[mi]] + hh(abiertos[mi])) mi = i;
+      const cur = abiertos.splice(mi, 1)[0];
+      if (cur === fin) break;
+      if (cerrado[cur]) continue;
+      cerrado[cur] = 1;
+      const cx = cur % W, cz = (cur - cx) / W;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nx = cx + dx, nz = cz + dz;
+        if (!P.libre(nx, nz)) continue;
+        if (dx && dz && (!P.libre(cx + dx, cz) || !P.libre(cx, cz + dz))) continue;
+        const ni = nz * W + nx;
+        const ng = gC[cur] + (dx && dz ? 1.414 : 1);
+        if (ng < gC[ni]) { gC[ni] = ng; de[ni] = cur; abiertos.push(ni); }
+      }
+    }
+    if (ini !== fin && de[fin] < 0) return null;
+    const ruta = [];
+    for (let i = fin; i !== ini && i >= 0; i = de[i]) ruta.unshift([i % W + 0.5, Math.floor(i / W) + 0.5]);
+    return ruta;
+  }
+
+  /* ===================== escena ===================== */
+
+  function montarOficina(d) {
     detenerOficina3D();
     const cont = $('#o3Lienzo');
-    const ancho = cont.clientWidth || 900;
-    const alto = cont.clientHeight || 560;
-    const escena = new THREE.Scene();
-    escena.background = new THREE.Color(0xdbeafe);
-    escena.fog = new THREE.Fog(0xdbeafe, 40, 80);
-    const camara = new THREE.PerspectiveCamera(45, ancho / alto, 0.1, 200);
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(ancho, alto);
+    const capa = $('#o3Etqs');
+    const W0 = cont.clientWidth || 900, H0 = cont.clientHeight || 560;
+    const renderer = new THREE.WebGLRenderer({ antialias: false });
+    renderer.setPixelRatio(1 / PX);
+    renderer.setSize(W0, H0);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = THREE.BasicShadowMap;
+    renderer.setClearColor(0x141a22);
     cont.appendChild(renderer.domElement);
     O3.renderer = renderer;
 
-    escena.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.75));
-    const sol = new THREE.DirectionalLight(0xffffff, 0.75);
-    sol.position.set(8, 16, 10);
+    const escena = new THREE.Scene();
+    escena.add(new THREE.HemisphereLight(0xf4f1ea, 0x5b6470, 0.75));
+    const sol = new THREE.DirectionalLight(0xfff4e0, 0.55);
+    escena.add(sol); escena.add(sol.target);
     sol.castShadow = true;
     sol.shadow.mapSize.set(2048, 2048);
-    Object.assign(sol.shadow.camera, { left: -20, right: 20, top: 16, bottom: -16 });
-    escena.add(sol);
 
-    // Plano: arriba la oficina de Jeff, la del Jefe IA y la sala de reuniones; abajo los dos coworkings.
-    const piso = new THREE.Mesh(new THREE.PlaneGeometry(34, 26), mat(0x9ca3af));
-    piso.rotation.x = -Math.PI / 2;
-    piso.position.y = -0.01;
-    piso.receiveShadow = true;
-    escena.add(piso);
-    const zona = (x, z, w, p, color) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, p), mat(color)); m.rotation.x = -Math.PI / 2; m.position.set(x, 0.01, z); m.receiveShadow = true; escena.add(m); };
-    zona(-10, -7, 10, 8, 0xd6b48c);   // Oficina de Jeff (madera)
-    zona(0, -7, 10, 8, 0xa9c6ea);     // Oficina del Jefe IA
-    zona(10, -7, 10, 8, 0xcbd5e1);    // Sala de reuniones
-    zona(-8, 4, 14, 14, 0xbfdbfe);    // Coworking agentes IA
-    zona(8, 4, 14, 14, 0xfed7aa);     // Coworking equipo
-    zona(0, 4, 2, 14, 0xd4d4d8);      // Pasillo
+    const agentesD = d.agentes.filter(a => a.id !== 'jefe');
+    const jefeD = d.agentes.find(a => a.id === 'jefe');
+    const yo = S.u || {};
+    const esJeff = p => /^jeff/i.test(p.nombre || '');
+    let jugadorInfo = d.personas.find(p => p.id === yo.id) || (yo.rol === 'admin' ? d.personas.find(esJeff) : null);
+    const jeffD = d.personas.find(esJeff);
+    const equipoD = d.personas.filter(p => p !== jeffD);
+    const P = armarPlano(equipoD.length, agentesD.length);
+    const { W, H } = P;
 
-    const pared = mat(0xf8fafc);
-    const vidrio = new THREE.MeshStandardMaterial({ color: 0xbfdbfe, transparent: true, opacity: 0.25, roughness: 0.1 });
-    pon(escena, caja(30, 3, 0.2, pared), 0, 1.5, -11);
-    pon(escena, caja(0.2, 3, 22, pared), -15, 1.5, 0);
-    // Muro bajo con vidrio encima (deja ver desde la cámara), con huecos de puerta.
-    const muro = (x, z, largo, vertical) => {
-      const w = vertical ? 0.15 : largo;
-      const p = vertical ? largo : 0.15;
-      pon(escena, caja(w, 1, p, pared), x, 0.5, z);
-      const v = new THREE.Mesh(new THREE.BoxGeometry(w, 1.3, p), vidrio);
-      v.position.set(x, 1.65, z);
-      escena.add(v);
-    };
-    muro(-12.5, -3, 5); muro(-6.25, -3, 2.5);       // Jeff (puerta en x≈-8.5)
-    muro(-3.75, -3, 2.5); muro(2.5, -3, 5);         // Jefe IA (puerta en x≈-1.5)
-    muro(7.5, -3, 5); muro(13.5, -3, 3);            // Sala (puerta en x≈11)
-    muro(-5, -7, 8, true); muro(5, -7, 8, true);
-    // Ventanas al exterior
-    for (let i = -3; i <= 3; i++) {
-      const v = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.4), new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x60a5fa, emissiveIntensity: 0.35 }));
-      v.position.set(-14.88, 1.8, i * 3);
-      v.rotation.y = Math.PI / 2;
-      escena.add(v);
-    }
-    [-12, -8, 8, 12].forEach(x => {
-      const v = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 1.2), new THREE.MeshStandardMaterial({ color: 0x93c5fd, emissive: 0x60a5fa, emissiveIntensity: 0.35 }));
-      v.position.set(x, 1.9, -10.88);
-      escena.add(v);
-    });
-    // Árboles afuera
-    [[-17, -9], [-17, -2], [-17, 5], [-17, 10], [-10, -13], [0, -13], [10, -13], [16.5, -12], [16.5, 10]].forEach(([x, z]) => pon(escena, arbol(), x, 0, z));
+    // sombra que cubre todo el piso
+    const sc = sol.shadow.camera;
+    sc.left = -W; sc.right = W; sc.top = H; sc.bottom = -H; sc.near = 1; sc.far = 120;
+    sol.position.set(W / 2 - 14, 30, H / 2 + 10); sol.target.position.set(W / 2, 0, H / 2);
 
-    // Rótulos de cada área
-    const rotulo = (texto, color, x, z, y) => { const r = cartel([{ t: texto, tam: 46 }], { fondo: color, escala: 3.6 }); r.position.set(x, y || 3.4, z); escena.add(r); };
-    rotulo('👔 Oficina de Jeff', 'rgba(120,53,15,.92)', -10, -10.2);
-    rotulo('🧭 Jefe de Marketing IA', 'rgba(30,64,175,.92)', 0, -10.2);
-    rotulo('🗣 Sala de reuniones', 'rgba(71,85,105,.92)', 10, -10.2);
-    rotulo('🤖 Coworking · Agentes IA', 'rgba(37,99,235,.92)', -8, -2.3, 2.3);
-    rotulo('👥 Coworking · Equipo', 'rgba(194,65,12,.92)', 8, -2.3, 2.3);
-
-    // Oficina de Jeff: escritorio, librero y sofá
-    pon(escena, estante(), -13.6, 0, -9.6);
-    pon(escena, estante(), -11.8, 0, -9.6);
-    const sofa1 = pon(escena, sofa(0x7c2d12), -13.8, 0, -5.2);
-    sofa1.rotation.y = Math.PI / 2;
-    pon(escena, planta(), -6, 0, -10);
-
-    // Oficina del Jefe IA: pantalla del día en la pared
-    const lineasPantalla = [{ t: 'Hoy en la oficina', tam: 46, color: '#fde68a' }]
-      .concat(d.programa.map(p => ({ t: (p.hecha ? '✓ ' : '○ ') + p.hora + '  ' + p.nombre, tam: 30, peso: 'normal', color: p.hecha ? '#86efac' : '#e2e8f0', max: 44 })))
-      .concat([{ t: d.aprobaciones.length + ' esperan tu aprobación · ' + d.hallazgos.filter(h => h.estado === 'nuevo').length + ' hallazgos nuevos', tam: 30, color: '#fca5a5', max: 60 }]);
-    const tv = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.4), new THREE.MeshBasicMaterial({ map: texturaTexto(lineasPantalla, { ancho: 1024, alto: 600, fondo: '#0f172a', alinear: 'left' }) }));
-    tv.position.set(0, 1.9, -10.86);
-    escena.add(tv);
-    pon(escena, caja(4.4, 2.6, 0.06, mat(0x111827)), 0, 1.9, -10.92);
-    pon(escena, planta(), 4, 0, -10);
-    pon(escena, planta(), -4, 0, -10);
-
-    // Sala de reuniones: mesa larga con sillas
-    const mesa = pon(escena, caja(5, 0.1, 1.8, mat(0xf5f5f4)), 10, 0.75, -6.8);
-    mesa.castShadow = true;
-    [[8.4, -6.8], [11.6, -6.8]].forEach(([x, z]) => pon(escena, caja(0.2, 0.75, 1.2, mat(0x6b7280)), x, 0.375, z));
-    for (let i = 0; i < 4; i++) {
-      pon(escena, sillaSuelta(), 8.2 + i * 1.2, 0, -5.4);
-      const s2 = pon(escena, sillaSuelta(), 8.2 + i * 1.2, 0, -8.2);
-      s2.rotation.y = Math.PI;
-    }
-    const pantallaSala = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.6), new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x334155, emissiveIntensity: 0.4 }));
-    pantallaSala.position.set(10, 1.9, -10.86);
-    escena.add(pantallaSala);
-    pon(escena, planta(), 14, 0, -10);
-
-    // Pasillo y coworkings
-    [[0, -1.5], [0, 10.2], [-14, 10.2], [14, 10.2], [14, -1.5]].forEach(([x, z]) => pon(escena, planta(), x, 0, z));
-
-    // Puestos: agentes a la izquierda, equipo a la derecha
-    const clicables = [];
-    const animables = [];
-    // Cada puesto mira hacia la cámara: el monitor queda atrás del escritorio y el avatar de frente.
-    const puesto = (x, z, avatar, info, esRobot) => {
-      const e = escritorio(COLOR_ESTADO[info.estado] || 0x94a3b8);
-      e.position.set(x, 0, z);
-      e.rotation.y = Math.PI;
-      escena.add(e);
-      avatar.position.set(x, esRobot ? 0.05 : 0, z - 0.75);
-      avatar.rotation.y = Math.PI;
-      escena.add(avatar);
-      const a = anillo(info.estado);
-      a.position.set(x, 0.02, z - 0.75);
-      escena.add(a);
-      const nombre = cartel([{ t: info.nombre, tam: 40 }, { t: ESTADO_AGENTE[info.estado] || info.estado, tam: 30, peso: 'normal', color: '#e2e8f0' }],
-        { fondo: 'rgba(15,23,42,.82)', escala: 2.3 });
-      nombre.position.set(x, 2.3, z - 0.75);
-      escena.add(nombre);
-      const texto = info.burbuja;
-      if (texto) {
-        const b = cartel([{ t: texto, tam: 30, peso: 'normal', color: '#0f172a', max: 34 }], { fondo: 'rgba(255,255,255,.95)', escala: 2.5, alto: 96 });
-        b.position.set(x, 2.95, z - 0.75);
-        escena.add(b);
-        avatar.userData.burbuja = b;
+    /* --- piso, alfombras y muros --- */
+    const tb = texBaldosa(); tb.repeat.set(W / 2, H / 2); tb.wrapS = tb.wrapT = THREE.RepeatWrapping;
+    pon(escena, plano(W, H, mat(0xffffff, { map: tb }), 0), W / 2, 0, H / 2);
+    const alfombra = (x0, z0, x1, z1, tex, borde) => {
+      const t = tex.clone(); t.needsUpdate = true; t.repeat.set(x1 - x0, z1 - z0);
+      pon(escena, plano(x1 - x0, z1 - z0, mat(0xffffff, { map: t }), 0.01), (x0 + x1) / 2, 0.01, (z0 + z1) / 2);
+      if (borde) {
+        const b = mat(borde);
+        pon(escena, plano(x1 - x0, 0.08, b, 0.015), (x0 + x1) / 2, 0.015, z0 + 0.04);
+        pon(escena, plano(x1 - x0, 0.08, b, 0.015), (x0 + x1) / 2, 0.015, z1 - 0.04);
+        pon(escena, plano(0.08, z1 - z0, b, 0.015), x0 + 0.04, 0.015, (z0 + z1) / 2);
+        pon(escena, plano(0.08, z1 - z0, b, 0.015), x1 - 0.04, 0.015, (z0 + z1) / 2);
       }
-      avatar.traverse(o => { o.userData.ficha = info; });
-      clicables.push(avatar);
-      animables.push({ avatar, info, esRobot, fase: Math.random() * 6, pantalla: e.userData.pantalla });
     };
+    const azul = texAlfombra('#3e5f93', '#4a6ca3', '#36548a', 3);
+    alfombra(0, 8.1, W, 9.9, azul, 0x7fa2d6);
+    alfombra(17.1, 9.9, 18.9, H, azul, 0x7fa2d6);
+    alfombra(0.3, 0.3, 7.7, 6.7, texAlfombra('#4b4f8c', '#565a99', '#42467e', 4), 0x8b8fd0);
+    alfombra(9.2, 0.2, 15.8, 6.8, texAlfombra('#2f4a55', '#385866', '#283f49', 5), 0x5fa8b8);
+    alfombra(17.2, 0.2, 24.8, 6.8, texAlfombra('#8a6a4a', '#957556', '#7d5f42', 6));
+    alfombra(25.6, 0.2, W - 0.2, 7.6, texAlfombra('#557f63', '#5f8b6d', '#4c7359', 7), 0x8fc7a0);
 
-    const agentes = d.agentes.map(a => Object.assign({}, a, { tipo: 'agente',
-      burbuja: a.estado === 'trabajando' ? 'Trabajando…' : a.ultima ? a.ultima.titulo : (a.proxima ? 'Próxima tarea ' + a.proxima : '') }));
-    agentes.forEach(a => {
-      if (a.id === 'jefe') return puesto(0, -7.2, robot(a), a, true);
-      const k = agentes.filter(x => x.id !== 'jefe').indexOf(a);
-      puesto(-12 + (k % 3) * 3.6, 0.6 + Math.floor(k / 3) * 4.2, robot(a), a, true);
-    });
-    const personas = d.personas.map(p => Object.assign({}, p, { tipo: 'persona',
-      burbuja: p.actual ? '▶ ' + p.actual : p.vencidas ? p.vencidas + ' vencidas' : '' }));
-    // Jeff (Jefferson) en su oficina; el resto en el coworking del equipo.
-    const jeff = personas.find(p => /^jeff/i.test(p.nombre));
-    if (jeff) puesto(-9.5, -7.2, persona(jeff), jeff, false);
-    personas.filter(p => p !== jeff).forEach((p, i) => {
-      puesto(3.6 + (i % 3) * 3.6, 0.6 + Math.floor(i / 3) * 3.6, persona(p), p, false);
-    });
-
-    // Cámara orbital simple (sin dependencias extra)
-    const orb = O3.orb || { ang: 0.12, alt: 0.98, dist: 31, objetivo: new THREE.Vector3(0, 0, 0) };
-    const ubicar = () => {
-      camara.position.set(orb.objetivo.x + orb.dist * Math.sin(orb.ang) * Math.cos(orb.alt), orb.objetivo.y + orb.dist * Math.sin(orb.alt),
-        orb.objetivo.z + orb.dist * Math.cos(orb.ang) * Math.cos(orb.alt));
-      camara.lookAt(orb.objetivo);
+    const muro = mat(C.muro), base = mat(C.muroBase), tope = mat(C.muroTope);
+    const muroLargo = (largo, alto) => {
+      const g = new THREE.Group();
+      pon(g, caja(largo, alto, 0.2, muro), 0, alto / 2, 0);
+      pon(g, caja(largo + 0.02, 0.3, 0.22, base), 0, 0.15, 0);
+      pon(g, caja(largo + 0.04, 0.08, 0.26, tope), 0, alto, 0);
+      return g;
     };
-    ubicar();
+    pon(escena, muroLargo(W + 0.2, 2.6), W / 2 - 0.1, 0, -0.1);
+    const mi = pon(escena, muroLargo(H + 0.2, 2.6), -0.1, 0, H / 2 - 0.1); mi.rotation.y = Math.PI / 2;
+    // tabiques de vidrio entre salas y hacia el pasillo (con puertas)
+    const vidrio = new THREE.MeshLambertMaterial({ color: C.vidrio, transparent: true, opacity: 0.28, depthWrite: false });
+    const tabique = (x0, z0, x1, z1) => {
+      const lx = Math.abs(x1 - x0), lz = Math.abs(z1 - z0);
+      const g = new THREE.Group();
+      pon(g, caja(lx || 0.12, 0.9, lz || 0.12, mat(C.panel)), 0, 0.45, 0);
+      pon(g, caja(lx || 0.08, 1.2, lz || 0.08, vidrio, false), 0, 1.5, 0);
+      pon(g, caja((lx || 0.12) + 0.02, 0.06, (lz || 0.12) + 0.02, mat(C.marco)), 0, 2.12, 0);
+      pon(g, caja((lx || 0.12) + 0.02, 0.05, (lz || 0.12) + 0.02, mat(C.marco)), 0, 0.92, 0);
+      pon(escena, g, (x0 + x1) / 2, 0, (z0 + z1) / 2);
+    };
+    // muros verticales entre salas (columnas x = 8, 16, 25; z 0–7)
+    [8, 16, 25].forEach(x => { tabique(x + 0.5, 0, x + 0.5, 7.5); for (let z = 0; z <= 7; z++) P.cerrar(x, z); });
+    // muro frontal z = 7 con puertas
+    const puertas = { 8: [], 7: [] };
+    [[0, 8, [5, 6]], [9, 16, [12, 13]], [17, 25, [20, 21]]].forEach(([a, b, pu]) => {
+      let ini = a;
+      for (let x = a; x <= b; x++) {
+        const hueco = pu.indexOf(x) >= 0;
+        if (!hueco) P.cerrar(x, 7);
+        if (hueco || x === b) { if (x > ini) tabique(ini, 7.5, hueco ? x : x + 0.5, 7.5); ini = x + 1; }
+      }
+    });
+
+    const lugares = [];
+    const lugar = (x, z, rot, anim, tipo, extra) => { const l = Object.assign({ x, z, cx: Math.floor(x), cz: Math.floor(z), rot, anim, tipo, ocupado: null }, extra || {}); lugares.push(l); return l; };
+    const pantallas = [];
+
+    /* --- Oficina de Jeff --- */
+    {
+      const g = pon(escena, new THREE.Group(), 0, 0, 0);
+      pon(g, caja(2.6, 0.08, 1.0, mat(0x8b4a24)), 3.5, 0.78, 2.5);
+      pon(g, caja(2.5, 0.74, 0.08, mat(0x6e3a1c)), 3.5, 0.38, 2.95);
+      [-1, 1].forEach(s => pon(g, caja(0.08, 0.74, 0.95, mat(0x6e3a1c)), 3.5 + s * 1.22, 0.38, 2.5));
+      const m = pon(g, monitor(11), 3.2, 0.82, 2.25); m.rotation.y = Math.PI; pantallas.push(m.userData);
+      carpetas(g, 4.2, 2.3);
+      const sj = pon(g, sillaOficina(), 3.5, 0, 1.55); sj.scale.set(1.15, 1.15, 1.15);
+      [2.7, 4.3].forEach(x => pon(g, sillaMadera(), x, 0, 3.75).rotation.y = Math.PI);
+      for (let x = 2; x <= 4; x++) P.cerrar(x, 2);
+      P.cerrar(2, 3); P.cerrar(4, 3);
+      const est = pon(g, caja(2.4, 2, 0.4, mat(0x6e3a1c)), 6.3, 1, 0.25);
+      [0.5, 1.1, 1.65].forEach(y => { for (let i = 0; i < 7; i++) pon(g, caja(0.16, 0.34, 0.3, mat([0xdc2626, 0x2563eb, 0x16a34a, 0xca8a04, 0x7c3aed][(i + y * 3) % 5 | 0])), 5.4 + i * 0.3, y, 0.3); });
+      est.castShadow = true;
+      P.cerrar(5, 0); P.cerrar(6, 0); P.cerrar(7, 0);
+      pon(g, planta(true), 0.6, 0, 0.6); P.cerrar(0, 0);
+      pon(g, planta(), 7.4, 0, 6.4); P.cerrar(7, 6);
+      P.escJeff = lugar(3.5, 1.6, 0, 'escribir', 'escritorio');
+      lugar(2.7, 3.75, Math.PI, 'sentado', 'visita'); lugar(4.3, 3.75, Math.PI, 'sentado', 'visita');
+    }
+
+    /* --- Oficina del Jefe IA --- */
+    {
+      const g = pon(escena, new THREE.Group(), 0, 0, 0);
+      pon(g, caja(2.6, 0.08, 0.9, mat(0x334155)), 12.5, 0.78, 2.5);
+      pon(g, caja(2.5, 0.74, 0.06, mat(0x1e293b)), 12.5, 0.38, 2.92);
+      const m = pon(g, monitor(21), 12.5, 0.82, 2.3); m.rotation.y = Math.PI; pantallas.push(m.userData);
+      pon(g, sillaOficina(), 12.5, 0, 1.55);
+      for (let x = 11; x <= 13; x++) P.cerrar(x, 2);
+      const tv = pon(g, new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.5), new THREE.MeshBasicMaterial({ map: texTablero() })), 12.5, 1.7, 0.02);
+      pon(g, caja(3.4, 1.7, 0.06, mat(C.monitor)), 12.5, 1.7, -0.02);
+      tv.renderOrder = 1;
+      [[15.5, 0.5], [15.5, 1.5]].forEach(([x, z]) => {
+        const r = pon(g, caja(0.85, 2.0, 0.85, mat(0x1f2630)), x, 1.0, z);
+        r.castShadow = true;
+        for (let i = 0; i < 6; i++) pon(g, caja(0.05, 0.05, 0.02, brillo(i % 3 ? 0x4ade80 : 0x38bdf8), false), x - 0.25 + (i % 3) * 0.2, 0.6 + Math.floor(i / 3) * 0.6, z + 0.43);
+        P.cerrar(Math.floor(x), Math.floor(z));
+      });
+      pon(g, planta(true), 9.6, 0, 0.6); P.cerrar(9, 0);
+      pon(g, planta(), 9.6, 0, 6.4); P.cerrar(9, 6);
+      P.escJefe = lugar(12.5, 1.6, 0, 'escribir', 'escritorio');
+    }
+
+    /* --- Sala de reuniones --- */
+    const asientosReunion = [];
+    {
+      const g = pon(escena, new THREE.Group(), 0, 0, 0);
+      pon(g, caja(3.8, 0.08, 2.4, mat(0x8b5a2b)), 21, 0.76, 3.5);
+      [[19.4, 2.6], [22.6, 2.6], [19.4, 4.4], [22.6, 4.4]].forEach(([x, z]) => pon(g, caja(0.1, 0.72, 0.1, mat(0x5b3a1b)), x, 0.36, z));
+      for (let x = 19; x <= 22; x++) for (let z = 2; z <= 4; z++) P.cerrar(x, z);
+      [19.5, 20.5, 21.5, 22.5].forEach(x => {
+        pon(g, sillaOficina(), x, 0, 1.55);
+        asientosReunion.push(lugar(x, 1.6, 0, 'sentado', 'reunion'));
+        pon(g, sillaOficina(), x, 0, 5.45).rotation.y = Math.PI;
+        asientosReunion.push(lugar(x, 5.4, Math.PI, 'sentado', 'reunion'));
+      });
+      pon(g, sillaOficina(), 18.45, 0, 3.5).rotation.y = Math.PI / 2;
+      asientosReunion.push(lugar(18.5, 3.5, Math.PI / 2, 'sentado', 'reunion'));
+      pon(g, sillaOficina(), 23.55, 0, 3.5).rotation.y = -Math.PI / 2;
+      asientosReunion.push(lugar(23.5, 3.5, -Math.PI / 2, 'sentado', 'reunion'));
+      const tv = pon(g, new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.1), new THREE.MeshBasicMaterial({ map: texTablero() })), 20, 1.75, 0.03);
+      tv.renderOrder = 1;
+      pon(g, caja(2.4, 1.3, 0.06, mat(C.monitor)), 20, 1.75, -0.01);
+      // pizarra con notas en atril
+      const piz = pon(g, new THREE.Group(), 23.6, 0, 0.7);
+      pon(piz, caja(1.5, 1.0, 0.06, mat(0xffffff, { map: texPizarra() })), 0, 1.45, 0);
+      pon(piz, caja(1.56, 0.05, 0.1, mat(0x64748b)), 0, 0.93, 0.02);
+      [-0.65, 0.65].forEach(x => pon(piz, caja(0.05, 1.9, 0.05, mat(0x64748b)), x, 0.95, 0));
+      P.cerrar(23, 0); P.cerrar(24, 0);
+      lugar(23.6, 1.6, Math.PI, 'gesto', 'pizarra');
+      pon(g, planta(), 24.4, 0, 6.4); P.cerrar(24, 6);
+    }
+
+    /* --- Zona de pausas activas y café --- */
+    const colchonetas = [];
+    {
+      const g = pon(escena, new THREE.Group(), 0, 0, 0);
+      pon(g, caja(2.2, 0.9, 0.6, mat(0x6b4a3a)), 27.1, 0.45, 0.35);
+      pon(g, caja(2.24, 0.05, 0.64, mat(0xe5e7eb)), 27.1, 0.92, 0.35);
+      pon(g, caja(0.42, 0.5, 0.4, mat(0x1f2937)), 26.6, 1.2, 0.3);
+      pon(g, caja(0.06, 0.06, 0.02, brillo(0xef4444), false), 26.6, 1.3, 0.51);
+      for (let i = 0; i < 3; i++) pon(g, caja(0.09, 0.11, 0.09, mat(0xf8fafc)), 27.4 + i * 0.16, 1.0, 0.4);
+      P.cerrar(26, 0); P.cerrar(27, 0);
+      lugar(26.6, 1.25, Math.PI, 'tomar', 'cafe'); lugar(27.6, 1.25, Math.PI, 'tomar', 'cafe');
+      // dispensador de agua y refrigeradora
+      pon(g, caja(0.45, 1.0, 0.45, mat(0xe2e8f0)), 29.5, 0.5, 0.4);
+      pon(g, caja(0.34, 0.45, 0.34, new THREE.MeshLambertMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.75 })), 29.5, 1.22, 0.4);
+      P.cerrar(29, 0);
+      lugar(29.5, 1.25, Math.PI, 'tomar', 'agua');
+      pon(g, caja(0.8, 1.9, 0.7, mat(0xf1f5f9)), 30.6, 0.95, 0.4); P.cerrar(30, 0);
+      // sofá
+      const sofa = pon(g, new THREE.Group(), W - 0.55, 0, 3.0);
+      const tela = mat(0x2f6f8f);
+      pon(sofa, caja(0.8, 0.42, 2.2, tela), 0, 0.21, 0);
+      pon(sofa, caja(0.22, 0.8, 2.2, tela), 0.3, 0.4, 0);
+      [-1, 1].forEach(s => pon(sofa, caja(0.8, 0.6, 0.2, tela), 0, 0.3, s * 1.1));
+      lugar(W - 0.6, 2.5, -Math.PI / 2, 'tomar', 'cafe'); lugar(W - 0.6, 3.5, -Math.PI / 2, 'sentado', 'sofa');
+      // colchonetas de pausa activa
+      const colM = [mat(0x7c3aed), mat(0xdb2777), mat(0x0ea5e9)];
+      [27, 29, 31].forEach((x, i) => [3, 5].forEach((z, j) => {
+        pon(g, caja(0.9, 0.04, 1.6, colM[(i + j) % 3], false), x - 0.3, 0.02, z + 0.5);
+        colchonetas.push(lugar(x - 0.3, z + 0.5, 0, 'estirar', 'pausa'));
+      }));
+      pon(g, planta(true), 25.9 + 0.5, 0, 6.6);
+      const cartel = pon(g, caja(1.6, 0.9, 0.04, mat(0xffffff, { map: textura(32, 18, (c) => {
+        c.fillStyle = '#fef3c7'; c.fillRect(0, 0, 32, 18); c.fillStyle = '#f97316'; c.fillRect(0, 0, 32, 3);
+        c.fillStyle = '#334155'; [[6, 6], [16, 6], [26, 6]].forEach(([x, y]) => { c.fillRect(x - 1, y, 2, 2); c.fillRect(x - 2, y + 3, 4, 1); c.fillRect(x, y + 2, 1, 5); c.fillRect(x - 1, y + 7, 1, 4); c.fillRect(x + 1, y + 7, 1, 4); });
+        c.fillRect(13, 5, 1, 4); c.fillRect(18, 5, 1, 4); c.fillRect(22, 9, 2, 1); c.fillRect(28, 9, 2, 1);
+      }) })), 31.6, 1.7, 0.03);
+      cartel.castShadow = false;
+    }
+
+    /* --- Cubículos del equipo y de los agentes --- */
+    const cub = (cx, cz, sem) => {
+      const g = pon(escena, cubiculo(sem), cx, 0, cz);
+      for (let x = cx; x <= cx + 2; x++) P.cerrar(x, cz);
+      P.cerrar(cx, cz + 1); P.cerrar(cx + 2, cz + 1);
+      g.userData.pantallas.forEach(u => pantallas.push(u));
+      return { lugar: lugar(cx + 1.5, cz + 1.55, Math.PI, 'escribir', 'escritorio'), pantallas: g.userData.pantallas };
+    };
+    for (let f = 0; f < P.filas; f++) {
+      COL_EQUIPO.forEach((cx, i) => { if (f * COL_EQUIPO.length + i < Math.max(equipoD.length, 8)) P.escritorios.equipo.push(cub(cx, 10 + f * 4, 100 + f * 10 + i)); });
+      COL_AGENTES.forEach((cx, i) => { if (f * COL_AGENTES.length + i < Math.max(agentesD.length, 6)) P.escritorios.agentes.push(cub(cx, 10 + f * 4, 300 + f * 10 + i)); });
+    }
+    pon(escena, planta(true), 0.5, 0, H - 0.5); P.cerrar(0, H - 1);
+    pon(escena, planta(true), 16.4, 0, 10.5); P.cerrar(16, 10);
+    pon(escena, planta(true), W - 0.5, 0, H - 0.5); P.cerrar(W - 1, H - 1);
+    pon(escena, planta(), W - 0.5, 0, 9.5); P.cerrar(W - 1, 9);
+    // las sillas del escritorio y de reunión se pueden pisar (son el destino)
+    lugares.forEach(l => P.abrir(l.cx, l.cz));
+
+    /* --- carteles de zonas (sobre el muro) --- */
+    const zonas = [
+      ['OFICINA DE JEFF', 4, 2.5, 0], ['OFICINA DEL JEFE IA', 12.5, 2.75, 0], ['SALA DE REUNIONES', 21, 2.6, 0],
+      ['PAUSAS ACTIVAS Y CAFÉ', 29, 2.5, 0], ['EQUIPO DE MARKETING', 8, 1.6, 9.6], ['AGENTES IA', 25.5, 1.6, 9.6]
+    ].map(([t, x, y, z]) => ({ el: etiqueta(capa, `<span>${esc(t)}</span>`, 'o3-zona'), pos: new THREE.Vector3(x, y, z) }));
+
+    /* --- personajes --- */
+    const pjs = [];
+    const crear = (info, opts) => {
+      const g = personaje(info, opts);
+      escena.add(g);
+      const c = { info, g, esAgente: !!opts.agente, jugador: !!opts.jugador, fase: Math.random() * 10, anim: 'quieto', ruta: [],
+        x: 0, z: 0, rot: 0, act: null, casa: opts.casa || null, el: etiqueta(capa, '', 'o3-pj' + (opts.jugador ? ' yo' : '')), rol: opts.rol || '' };
+      g.userData.partes.toque.userData.pj = c;
+      if (c.casa) { ubicar(c, c.casa.x, c.casa.z, c.casa.rot); c.casa.ocupado = c; sentarEn(c, c.casa, azar(4, 40)); }
+      pjs.push(c);
+      return c;
+    };
+    const ubicar = (c, x, z, rot) => { c.x = x; c.z = z; if (rot !== undefined) c.rot = rot; c.g.position.set(x, 0, z); c.g.rotation.y = c.rot; };
+    const sentarEn = (c, l, dur) => { c.act = { tipo: l.tipo === 'escritorio' ? 'escritorio' : l.tipo, lugar: l, hasta: reloj + dur, fase: 'hacer' }; c.anim = l.anim; if (c.esAgente && l.anim === 'escribir' && c.info.estado !== 'trabajando') c.anim = 'escribir'; };
+    let reloj = 0;
+
+    if (jeffD && jeffD !== jugadorInfo) crear(jeffD, { casa: P.escJeff, rol: 'jeff' });
+    if (jefeD) crear(Object.assign({}, jefeD, { tipo: 'agente' }), { agente: true, casa: P.escJefe, rol: 'jefe' });
+    equipoD.forEach((p, i) => { if (p !== jugadorInfo) crear(Object.assign({}, p, { tipo: 'persona' }), { casa: P.escritorios.equipo[i].lugar }); else jugadorInfo.casa = P.escritorios.equipo[i].lugar; });
+    agentesD.forEach((a, i) => crear(Object.assign({}, a, { tipo: 'agente' }), { agente: true, casa: P.escritorios.agentes[i].lugar }));
+    // pantallas que muestran código moviéndose cuando su dueño trabaja
+    pjs.forEach(c => { const e = [...P.escritorios.equipo, ...P.escritorios.agentes].find(x => x.lugar === c.casa); c.pantallas = e ? e.pantallas : []; });
+
+    const infoJ = jugadorInfo ? Object.assign({}, jugadorInfo, { tipo: 'persona' }) : { id: yo.id || 'yo', nombre: yo.nombre || 'Tú', tipo: 'persona', estado: 'libre', abiertas: 0 };
+    const J = crear(infoJ, { jugador: true });
+    if (jugadorInfo && esJeff(jugadorInfo)) jugadorInfo.casa = P.escJeff;
+    const inicio = jugadorInfo && jugadorInfo.casa ? [jugadorInfo.casa.cx + 0.5, Math.min(H - 1, jugadorInfo.casa.cz + 1) + 0.5] : [17.5, 8.5];
+    if (!P.libre(Math.floor(inicio[0]), Math.floor(inicio[1]))) { inicio[0] = 17.5; inicio[1] = 8.5; }
+    ubicar(J, inicio[0], inicio[1], Math.PI);
+    J.act = null; J.anim = 'quieto';
+
+    /* --- conducta: cada uno decide qué hacer --- */
+    const libres = tipo => lugares.filter(l => l.tipo === tipo && !l.ocupado);
+    const soltar = c => { if (c.act && c.act.lugar && c.act.lugar.ocupado === c && c.act.lugar !== c.casa) c.act.lugar.ocupado = null; };
+    const ir = (c, l, tipo, dur) => {
+      const r = camino(P, Math.floor(c.x), Math.floor(c.z), l.cx, l.cz);
+      if (!r) return false;
+      soltar(c);
+      if (l.tipo !== 'escritorio' || l === c.casa) l.ocupado = c;
+      c.ruta = r; c.act = { tipo, lugar: l, dur, fase: 'ir' }; c.anim = 'caminar';
+      return true;
+    };
+    const irA = (c, x, z, tipo, dur) => {
+      const l = { x: x + 0.5, z: z + 0.5, cx: x, cz: z, rot: Math.random() * 6.28, anim: 'quieto', tipo: 'paseo' };
+      return ir(c, l, tipo, dur);
+    };
+    const celdaLibreCerca = (x0, z0, x1, z1) => {
+      for (let i = 0; i < 30; i++) { const x = Math.floor(azar(x0, x1)), z = Math.floor(azar(z0, z1)); if (P.libre(x, z)) return [x, z]; }
+      return null;
+    };
+    const decidir = c => {
+      if (O3.grupal && O3.grupal.hasta > reloj && c.rol !== 'jefe') return unirsePausa(c);
+      const enEscritorio = c.act && c.act.tipo === 'escritorio';
+      const e = c.info.estado;
+      const pTrabajo = c.rol === 'jefe' ? 0.7 : c.rol === 'jeff' ? 0.65 : e === 'trabajando' ? 0.62 : e === 'con_pendientes' ? 0.55 : e === 'en_pausa' ? 0.25 : 0.4;
+      if (!enEscritorio && c.casa && (Math.random() < pTrabajo || c.act && c.act.tipo !== 'escritorio')) {
+        if (ir(c, c.casa, 'escritorio', azar(25, 60))) return;
+      }
+      const opciones = c.esAgente
+        ? [['pizarra', 3], ['reunion', 3], ['pasear', 2], ['pausa', 1]]
+        : [['pausa', 4], ['cafe', 3], ['agua', 2], ['reunion', 2], ['pasear', 1], ['visita', c.rol === 'jeff' ? 0 : 1]];
+      let total = opciones.reduce((a, o) => a + o[1], 0), r = Math.random() * total, elegido = 'pasear';
+      for (const [k, w] of opciones) { if ((r -= w) <= 0) { elegido = k; break; } }
+      if (elegido === 'pasear') {
+        const cel = celdaLibreCerca(1, 8, W - 1, 10) || celdaLibreCerca(17, 10, 19, H);
+        if (cel && irA(c, cel[0], cel[1], 'pasear', azar(3, 8))) return;
+      } else {
+        const tipoLugar = elegido === 'agua' ? 'agua' : elegido === 'cafe' ? 'cafe' : elegido;
+        const ls = libres(tipoLugar === 'cafe' ? 'cafe' : tipoLugar);
+        if (ls.length) {
+          const l = ls[Math.floor(Math.random() * ls.length)];
+          const dur = elegido === 'pausa' ? azar(18, 30) : elegido === 'reunion' ? azar(20, 40) : elegido === 'visita' ? azar(12, 20) : azar(8, 15);
+          if (ir(c, l, elegido === 'visita' ? 'reunion' : elegido, dur)) return;
+        }
+      }
+      if (c.casa && ir(c, c.casa, 'escritorio', azar(15, 40))) return;
+      c.act = { tipo: 'espera', hasta: reloj + 5, fase: 'hacer' }; c.anim = 'quieto';
+    };
+    const lugaresGrupales = () => {
+      const extra = [];
+      for (let z = 8; z <= 9; z++) for (let x = 26; x < W - 1; x += 2) extra.push({ x: x + 0.5, z: z + 0.5, cx: x, cz: z, rot: 0, anim: 'estirar', tipo: 'pausa-extra' });
+      for (let x = 20; x < 26; x += 2) extra.push({ x: x + 0.5, z: 8.5, cx: x, cz: 8, rot: 0, anim: 'estirar', tipo: 'pausa-extra' });
+      return colchonetas.filter(l => !l.ocupado).concat(extra.filter(l => !pjs.some(o => o.act && o.act.lugar && o.act.lugar.cx === l.cx && o.act.lugar.cz === l.cz)));
+    };
+    const unirsePausa = c => {
+      const l = lugaresGrupales()[0];
+      const dur = Math.max(6, O3.grupal.hasta - reloj);
+      if (l && ir(c, l, 'pausa', dur)) return;
+      c.act = { tipo: 'pausa', lugar: null, hasta: reloj + dur, fase: 'hacer' }; c.anim = 'estirar';
+    };
+    O3.pausaGrupal = (seg = 60) => {
+      O3.grupal = { hasta: reloj + seg };
+      const aviso = $('#o3Aviso');
+      if (aviso) { aviso.hidden = false; aviso.innerHTML = '🤸 ¡PAUSA ACTIVA GRUPAL! <small>Todos a estirarse un minuto</small>'; }
+      pjs.filter(c => !c.jugador && c.rol !== 'jefe').forEach((c, i) => { setTimeout(() => { if (O3.grupal) { soltar(c); unirsePausa(c); } }, i * 250); });
+    };
+    $('#o3Pausa').onclick = () => O3.pausaGrupal(60);
+
+    /* --- cámara isométrica que sigue a tu personaje --- */
+    const camara = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 300);
+    const DIR = new THREE.Vector3(1, 1.15, 1).normalize();
+    const ADEL = new THREE.Vector3(-1, 0, -1).normalize(), DER = new THREE.Vector3(1, 0, -1).normalize();
+    const foco = new THREE.Vector3(J.x, 0, J.z), desfase = new THREE.Vector3();
+    const encuadrar = () => {
+      const w = cont.clientWidth || W0, h = cont.clientHeight || H0;
+      const z = O3.zoom;
+      camara.left = -z * w / h; camara.right = z * w / h; camara.top = z; camara.bottom = -z;
+      camara.updateProjectionMatrix();
+    };
+    encuadrar();
+    $('#o3Centrar').onclick = () => { desfase.set(0, 0, 0); };
+
+    /* --- controles --- */
     const lienzo = renderer.domElement;
-    let arrastre = null;
-    let movido = 0;
-    lienzo.addEventListener('pointerdown', e => { arrastre = { x: e.clientX, y: e.clientY }; movido = 0; lienzo.setPointerCapture(e.pointerId); });
+    const teclas = {};
+    const escribiendo = e => e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
+    const onDown = e => {
+      if (escribiendo(e) || S.vista !== 'oficina3d') return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'].indexOf(k) >= 0) { teclas[k] = true; if (k.indexOf('arrow') === 0) e.preventDefault(); }
+      if (k === 'e' || k === ' ') { const c = cercano(); if (c) { mostrarFicha(c.info); e.preventDefault(); } }
+      if (k === 'escape') { $('#o3Ficha').hidden = true; }
+    };
+    const onUp = e => { teclas[e.key.toLowerCase()] = false; };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    const onBlur = () => { Object.keys(teclas).forEach(k => { teclas[k] = false; }); };
+    window.addEventListener('blur', onBlur);
+    O3.quitar.push(() => { window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', onBlur); });
+
+    const rayo = new THREE.Raycaster();
+    const PISO = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+    const marca = pon(escena, plano(0.8, 0.8, new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0.7 }), 0.03), 0, 0.03, 0);
+    marca.visible = false;
+    let arrastre = null, movido = 0;
+    lienzo.addEventListener('pointerdown', e => { arrastre = { x: e.clientX, y: e.clientY }; movido = 0; lienzo.setPointerCapture(e.pointerId); cont.focus(); });
     lienzo.addEventListener('pointermove', e => {
       if (!arrastre) return;
-      const dx = e.clientX - arrastre.x;
-      const dy = e.clientY - arrastre.y;
+      const dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
       movido += Math.abs(dx) + Math.abs(dy);
-      orb.ang -= dx * 0.006;
-      orb.alt = Math.max(0.15, Math.min(1.35, orb.alt + dy * 0.004));
+      if (movido > 6) {
+        const wpp = (2 * O3.zoom) / (cont.clientHeight || H0);
+        desfase.addScaledVector(DER, -dx * wpp).addScaledVector(ADEL, dy * wpp * 1.5);
+      }
       arrastre = { x: e.clientX, y: e.clientY };
-      ubicar();
     });
-    lienzo.addEventListener('pointerup', e => {
-      if (arrastre && movido < 6) elegir(e);
-      arrastre = null;
-    });
-    lienzo.addEventListener('wheel', e => { e.preventDefault(); orb.dist = Math.max(7, Math.min(40, orb.dist + e.deltaY * 0.01)); ubicar(); }, { passive: false });
-
-    // Clic en un avatar → ficha
-    const rayo = new THREE.Raycaster();
-    const elegir = e => {
+    lienzo.addEventListener('pointerup', e => { if (arrastre && movido < 6) tocar(e); arrastre = null; });
+    lienzo.addEventListener('wheel', e => { e.preventDefault(); O3.zoom = Math.max(4, Math.min(18, O3.zoom * (e.deltaY > 0 ? 1.1 : 0.9))); encuadrar(); }, { passive: false });
+    const tocar = e => {
       const r = lienzo.getBoundingClientRect();
       rayo.setFromCamera(new THREE.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camara);
-      const hit = rayo.intersectObjects(clicables, true)[0];
-      const f = hit && hit.object.userData.ficha;
-      mostrarFicha(f);
+      const hit = rayo.intersectObjects(pjs.filter(c => !c.jugador).map(c => c.g.userData.partes.toque), false)[0];
+      if (hit) return mostrarFicha(hit.object.userData.pj.info);
+      const pto = new THREE.Vector3();
+      if (!rayo.ray.intersectPlane(PISO, pto)) return;
+      let cx = Math.floor(pto.x), cz = Math.floor(pto.z);
+      if (!P.libre(cx, cz)) {   // si tocó un mueble, va a la celda libre más cercana
+        let mejor = null;
+        for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) if (P.libre(cx + dx, cz + dz) && (!mejor || dx * dx + dz * dz < mejor[2])) mejor = [cx + dx, cz + dz, dx * dx + dz * dz];
+        if (!mejor) return;
+        cx = mejor[0]; cz = mejor[1];
+      }
+      const ruta = camino(P, Math.floor(J.x), Math.floor(J.z), cx, cz);
+      if (!ruta) return;
+      J.ruta = ruta; J.act = null; J.anim = 'caminar';
+      const l = lugares.find(x => x.cx === cx && x.cz === cz && (!x.ocupado || x.ocupado === J));
+      J.destino = l || { x: cx + 0.5, z: cz + 0.5 };
+      marca.position.set(cx + 0.5, 0.03, cz + 0.5); marca.visible = true;
+      desfase.set(0, 0, 0);
+    };
+    const cercano = () => {
+      let m = null, dm = 2.2;
+      pjs.forEach(c => { if (c.jugador) return; const dd = Math.hypot(c.x - J.x, c.z - J.z); if (dd < dm) { dm = dd; m = c; } });
+      return m;
     };
 
-    // Animación: los que trabajan se mueven y su pantalla parpadea suave; los robots flotan.
-    const reloj = new THREE.Clock();
+    /* --- tablero y ventana de mensajes (como en un videojuego) --- */
+    const pintarPaneles = dd => {
+      const trabajando = dd.agentes.filter(a => a.estado === 'trabajando').length + dd.personas.filter(p => p.estado === 'trabajando').length;
+      const error = dd.agentes.some(a => a.estado === 'con_error');
+      $('#o3Tablero').innerHTML = `<div class="o3-tt">TABLERO DE CONTROL</div>
+        <div><span>AGENTES IA:</span><b>${dd.agentes.length}</b></div>
+        <div><span>EQUIPO:</span><b>${dd.personas.length}</b></div>
+        <div><span>TRABAJANDO:</span><b>${trabajando}</b></div>
+        <div><span>TAREAS ABIERTAS:</span><b>${dd.personas.reduce((a, p) => a + (Number(p.abiertas) || 0), 0)}</b></div>
+        <div><span>APROBACIONES:</span><b class="${dd.aprobaciones.length ? 'rojo' : ''}">${dd.aprobaciones.length}</b></div>
+        <div><span>ESTADO:</span><b class="${error ? 'rojo' : 'verde'}">${error ? 'CON ERROR' : 'OPERATIVO'}</b></div>`;
+      const msgs = (dd.feed || []).slice(0, 3).reverse();
+      $('#o3Feed').innerHTML = `<div class="o3-vt"><span>JEFE IA · ACTIVIDAD</span><span>_ □ ×</span></div>
+        <div class="o3-vc">${msgs.length ? msgs.map(m => `<p><b>${esc(m.autor || m.agente)}:</b> ${esc(String(m.titulo || '').slice(0, 90))}</p>`).join('') : '<p>Sin actividad todavía.</p>'}</div>
+        <div class="o3-vi">Escribe al Jefe IA… <span>➤</span></div>`;
+      $('#o3Feed').onclick = abrirChat3D;
+    };
+    pintarPaneles(d);
+
+    /* --- bucle --- */
+    const v3 = new THREE.Vector3();
+    let previo = performance.now();
+    const hacia = (c, tx, tz, vel, dt) => {
+      const dx = tx - c.x, dz = tz - c.z, dist = Math.hypot(dx, dz);
+      if (dist < 0.001) return true;
+      const paso = Math.min(dist, vel * dt);
+      c.x += dx / dist * paso; c.z += dz / dist * paso;
+      girar(c, Math.atan2(dx, dz), dt);
+      return paso >= dist - 1e-4;
+    };
+    const girar = (c, obj, dt) => {
+      let dif = obj - c.rot;
+      while (dif > Math.PI) dif -= Math.PI * 2;
+      while (dif < -Math.PI) dif += Math.PI * 2;
+      c.rot += dif * Math.min(1, dt * 10);
+    };
+    const moverJugador = dt => {
+      let mx = 0, mz = 0;
+      if (teclas.w || teclas.arrowup) { mx += ADEL.x; mz += ADEL.z; }
+      if (teclas.s || teclas.arrowdown) { mx -= ADEL.x; mz -= ADEL.z; }
+      if (teclas.d || teclas.arrowright) { mx += DER.x; mz += DER.z; }
+      if (teclas.a || teclas.arrowleft) { mx -= DER.x; mz -= DER.z; }
+      J.corre = !!teclas.shift;
+      if (mx || mz) {
+        const n = Math.hypot(mx, mz); mx /= n; mz /= n;
+        const vel = J.corre ? 5 : 3;
+        const nx = J.x + mx * vel * dt, nz = J.z + mz * vel * dt;
+        const ok = (x, z) => P.libre(Math.floor(x + Math.sign(mx) * 0.22), Math.floor(z)) && P.libre(Math.floor(x), Math.floor(z + Math.sign(mz) * 0.22)) && P.libre(Math.floor(x), Math.floor(z));
+        if (ok(nx, nz)) { J.x = nx; J.z = nz; } else if (ok(nx, J.z)) J.x = nx; else if (ok(J.x, nz)) J.z = nz;
+        girar(J, Math.atan2(mx, mz), dt);
+        J.ruta = []; J.destino = null; J.anim = 'caminar'; J.sentado = null; marca.visible = false;
+        desfase.multiplyScalar(0.9);
+        return;
+      }
+      if (J.ruta.length) {
+        const [tx, tz] = J.ruta[0];
+        if (hacia(J, tx, tz, J.corre ? 5 : 3, dt)) J.ruta.shift();
+        J.anim = 'caminar';
+        return;
+      }
+      if (J.destino) {
+        if (hacia(J, J.destino.x, J.destino.z, 2, dt)) {
+          if (J.destino.anim) { J.rot = J.destino.rot; J.anim = J.destino.anim === 'tomar' || J.destino.anim === 'gesto' ? 'quieto' : J.destino.anim; }
+          else J.anim = 'quieto';
+          J.destino = null; marca.visible = false;
+        }
+        return;
+      }
+      if (J.anim === 'caminar') J.anim = 'quieto';
+    };
+    const moverPj = (c, dt) => {
+      const a = c.act;
+      if (!a) return decidir(c);
+      if (a.fase === 'ir') {
+        if (c.ruta.length) {
+          const [tx, tz] = c.ruta[0];
+          if (hacia(c, tx, tz, 1.5, dt)) c.ruta.shift();
+          c.anim = 'caminar';
+        } else if (!a.lugar || hacia(c, a.lugar.x, a.lugar.z, 1.2, dt)) {
+          a.fase = 'hacer'; a.hasta = reloj + (a.dur || 10);
+          if (a.lugar) { c.rot = a.lugar.rot; c.anim = a.lugar.anim; }
+          if (a.tipo === 'pausa') c.anim = 'estirar';
+        }
+      } else if (reloj >= a.hasta) {
+        decidir(c);
+      } else if (a.tipo === 'escritorio' && c.anim === 'escribir' && c.info.estado !== 'trabajando' && !c.esAgente && Math.random() < dt * 0.15) {
+        c.anim = 'sentado';
+      } else if (a.tipo === 'escritorio' && c.anim === 'sentado' && Math.random() < dt * 0.25) {
+        c.anim = 'escribir';
+      }
+    };
+    const etqPj = c => {
+      let est = ESTADO_TXT[c.info.estado] || ['', 'gris'];
+      if (c.rol === 'jefe' && d.aprobaciones && d.aprobaciones.length) est = ['ESPERANDO APROBACIÓN', 'alerta'];
+      const a = c.act;
+      if (!c.jugador && a && ACT_TXT[a.tipo] && (a.fase === 'hacer' || a.tipo === 'pausa' && O3.grupal)) est = ACT_TXT[a.tipo];
+      if (c.jugador && c.anim === 'estirar') est = ACT_TXT.pausa;
+      const nombre = c.jugador ? 'TÚ · ' + String(c.info.nombre || '').split(' ')[0].toUpperCase()
+        : c.esAgente ? String(c.info.nombre || '').toUpperCase() : String(c.info.nombre || '').split(' ')[0].toUpperCase();
+      if (c.anim === 'caminar' || (O3.grupal && a && a.tipo === 'pausa' && !c.jugador)) return `<span class="n">${esc(nombre)}</span>`;   // caminando o en la pausa grupal: solo el nombre (menos carteles)
+      return `<span class="n">${esc(nombre)}</span>${est[0] ? `<span class="e ${est[1]}">${esc(est[0])}</span>` : ''}`;
+    };
+    const proyectar = (el, pos, w, h) => {
+      v3.copy(pos).project(camara);
+      if (v3.x < -1.1 || v3.x > 1.1 || v3.y < -1.1 || v3.y > 1.2) { el.style.display = 'none'; return; }
+      el.style.display = '';
+      el.style.transform = `translate(${Math.round((v3.x + 1) / 2 * w)}px, ${Math.round((1 - v3.y) / 2 * h)}px) translate(-50%, -100%)`;
+    };
     const cuadro = () => {
       if (S.vista !== 'oficina3d' || !document.body.contains(lienzo)) return detenerOficina3D();
-      const t = reloj.getElapsedTime();
-      animables.forEach(x => {
-        const trabajando = x.info.estado === 'trabajando';
-        if (x.esRobot) {
-          x.avatar.position.y = 0.05 + Math.sin(t * 1.6 + x.fase) * 0.05;
-          if (x.avatar.userData.luz) x.avatar.userData.luz.material.emissiveIntensity = trabajando ? 0.6 + Math.abs(Math.sin(t * 4)) : 1.1;
+      const ahora = performance.now();
+      const dt = Math.min(0.1, (ahora - previo) / 1000);
+      previo = ahora;
+      reloj += dt;
+      if (O3.grupal && O3.grupal.hasta <= reloj) { O3.grupal = null; const av = $('#o3Aviso'); if (av) av.hidden = true; }
+      moverJugador(dt);
+      pjs.forEach(c => {
+        if (!c.jugador) moverPj(c, dt);
+        c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.rot;
+        animar(c, reloj, dt);
+        if (c.g.userData.luz) {
+          const col = c.info.estado === 'con_error' ? 0xef4444 : c.info.estado === 'trabajando' ? 0x4ade80 : 0x94a3b8;
+          c.g.userData.luz.material.color.setHex(col);
+          c.g.userData.luz.visible = c.info.estado !== 'trabajando' || Math.sin(reloj * 6) > -0.3;
         }
-        if (x.avatar.userData.cabeza) x.avatar.userData.cabeza.rotation.x = trabajando ? Math.sin(t * 5 + x.fase) * 0.12 : Math.sin(t * 0.8 + x.fase) * 0.03;
-        if (x.pantalla && trabajando) x.pantalla.material.emissiveIntensity = 0.5 + Math.abs(Math.sin(t * 3 + x.fase)) * 0.5;
+        if (c.pantallas && c.anim === 'escribir') c.pantallas.forEach(p => { p.tex.offset.y = (p.tex.offset.y + dt * 0.12) % 1; });
       });
+      // jugador sobre una colchoneta: se pone a estirar
+      if (!J.ruta.length && !J.destino && J.anim === 'quieto' && colchonetas.some(l => Math.hypot(l.x - J.x, l.z - J.z) < 0.6)) J.anim = 'estirar';
+      // cámara
+      foco.lerp(v3.set(J.x + desfase.x, 0, J.z + desfase.z), Math.min(1, dt * 6));
+      camara.position.copy(foco).addScaledVector(DIR, 60);
+      camara.lookAt(foco);
       renderer.render(escena, camara);
+      // etiquetas
+      const w = cont.clientWidth, h = cont.clientHeight;
+      const cerca = cercano();
+      pjs.forEach(c => {
+        const html = etqPj(c) + (c === cerca ? '<span class="k">E · ver ficha</span>' : '');
+        if (c.el._html !== html) { c.el.innerHTML = html; c.el._html = html; }
+        const sentado = c.anim === 'escribir' || c.anim === 'sentado';
+        proyectar(c.el, new THREE.Vector3(c.x, sentado ? 1.85 : 2.2, c.z), w, h);
+      });
+      zonas.forEach(zn => proyectar(zn.el, zn.pos, w, h));
       O3.raf = requestAnimationFrame(cuadro);
     };
     cuadro();
 
     const ajustar = () => {
-      const w = cont.clientWidth;
-      const h = cont.clientHeight;
+      capa.style.top = cont.offsetTop + 'px';
+      const w = cont.clientWidth, h = cont.clientHeight;
       if (!w || !h) return;
-      camara.aspect = w / h;
-      camara.updateProjectionMatrix();
       renderer.setSize(w, h);
+      encuadrar();
     };
     O3.ajustar = ajustar;
+    ajustar();
     window.addEventListener('resize', ajustar);
     document.addEventListener('fullscreenchange', ajustar);
 
-    // Se actualiza sola cada minuto en segundo plano: si cambió algo se rearma la escena
-    // en el mismo lugar y con la misma cámara, sin pasar por «Cargando…».
+    // Pausa activa grupal automática a las 11:00 y a las 16:00 (hora del equipo)
+    O3.horaPausa = setInterval(() => {
+      const hm = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
+      if ((hm === '11:00' || hm === '16:00') && O3.ultimaPausa !== hm && !O3.grupal) { O3.ultimaPausa = hm; O3.pausaGrupal(90); }
+    }, 20000);
+
+    // Cada minuto trae los datos en segundo plano: actualiza estados sin rearmar la escena.
+    // Si entró o salió alguien, se rearma en el mismo lugar.
     programarRefresco(nd => {
-      if (firmaOficina(nd) === firmaOficina(d)) return;
-      O3.orb = { ang: orb.ang, alt: orb.alt, dist: orb.dist, objetivo: orb.objetivo.clone() };
-      cont.innerHTML = '';
-      montarOficina3D(nd);
+      const ids = x => x.agentes.map(a => a.id).concat(x.personas.map(p => p.id)).sort().join();
+      if (ids(nd) !== ids(d)) { O3.foco = null; cont.innerHTML = ''; capa.innerHTML = ''; return montarOficina(nd); }
+      const mapa = {};
+      nd.agentes.forEach(a => { mapa['a' + a.id] = a; });
+      nd.personas.forEach(p => { mapa['p' + p.id] = p; });
+      pjs.forEach(c => { const n = mapa[(c.info.tipo === 'agente' ? 'a' : 'p') + c.info.id]; if (n) Object.assign(c.info, n); });
+      d.aprobaciones = nd.aprobaciones;
+      pintarPaneles(nd);
     });
   }
 
-  /** Lo que se ve en la oficina; si no cambia, no hace falta redibujar. */
-  function firmaOficina(d) {
-    return JSON.stringify([d.agentes.map(a => [a.id, a.estado, a.proxima, a.ultima && a.ultima.titulo]),
-      d.personas.map(p => [p.id, p.nombre, p.estado, p.actual, p.vencidas])]);
+  function etiqueta(capa, html, clase) {
+    const el = document.createElement('div');
+    el.className = clase;
+    el.innerHTML = html;
+    capa.appendChild(el);
+    return el;
   }
 
   /** Cada minuto pide los datos sin la barra de carga ni «Cargando…» y se los pasa a aplicar(d). */
@@ -540,346 +1058,12 @@
   function detenerOficina3D() {
     cancelAnimationFrame(O3.raf);
     clearTimeout(O3.timer);
+    clearInterval(O3.horaPausa);
+    O3.grupal = null;
+    O3.quitar.forEach(f => f());
+    O3.quitar = [];
     if (O3.ajustar) { window.removeEventListener('resize', O3.ajustar); document.removeEventListener('fullscreenchange', O3.ajustar); O3.ajustar = null; }
     if (O3.renderer) { O3.renderer.dispose(); O3.renderer = null; }
-  }
-
-  /* ===== Vista pixel: oficina vista desde arriba, estilo videojuego retro (diseño propio, solo canvas 2D) ===== */
-
-  const TP = 16;            // tamaño de baldosa en pixeles lógicos
-  const MW = 60, MH = 38;   // mapa en baldosas
-  const PAL = {
-    pasto: '#23312a', pasto2: '#2a3a31', muro: '#16181d', cara: '#2b303a', caraBorde: '#3b4250', zocalo: '#1f232a',
-    baldosaA: '#3a4354', baldosaB: '#353d4c', baldosaC: '#46403d', baldosaD: '#403a37',
-    maderaA: '#6f5848', maderaB: '#664f41', junta: '#584538', alfA: '#4b4763', alfB: '#45415c',
-    ventana: '#86bfe0', ventanaBrillo: '#b9dcef', marco: '#1c2027'
-  };
-  const HEX = n => '#' + n.toString(16).padStart(6, '0');
-
-  function rnd(semilla) { let s = semilla >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
-
-  /** Fondo fijo: exterior, pisos, muros, ventanas y muebles. Se dibuja una sola vez. */
-  function fondoPixel(d) {
-    const c = document.createElement('canvas');
-    c.width = MW * TP; c.height = MH * TP;
-    const g = c.getContext('2d');
-    const r = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
-    const al = rnd(7);
-
-    // Exterior con pasto
-    r(0, 0, c.width, c.height, PAL.pasto);
-    for (let i = 0; i < 900; i++) r(al() * c.width, al() * c.height, 2, 2, al() < 0.5 ? PAL.pasto2 : '#1e2a24');
-
-    // Pisos (en baldosas)
-    const piso = (x0, y0, x1, y1, a, b, tipo) => {
-      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-        const px = x * TP, py = y * TP;
-        if (tipo === 'madera') {
-          r(px, py, TP, TP, (y % 2) ? a : b);
-          r(px, py + TP - 1, TP, 1, PAL.junta);
-          if ((x + y * 3) % 4 === 0) r(px + TP - 1, py, 1, TP, PAL.junta);
-        } else {
-          r(px, py, TP, TP, (x + y) % 2 ? a : b);
-          r(px, py, TP, 1, 'rgba(255,255,255,.04)');
-        }
-      }
-    };
-    piso(4, 5, 17, 12, PAL.maderaA, PAL.maderaB, 'madera');            // Oficina de Jeff
-    piso(19, 5, 33, 12, PAL.baldosaA, PAL.baldosaB);                   // Oficina del Jefe IA
-    piso(35, 5, 56, 12, PAL.alfA, PAL.alfB);                           // Sala de reuniones
-    piso(4, 14, 56, 16, PAL.maderaA, PAL.maderaB, 'madera');           // Pasillo
-    piso(9, 13, 11, 13, PAL.maderaA, PAL.maderaB, 'madera'); piso(25, 13, 27, 13, PAL.maderaA, PAL.maderaB, 'madera'); piso(44, 13, 46, 13, PAL.maderaA, PAL.maderaB, 'madera');
-    piso(29, 17, 31, 34, PAL.maderaA, PAL.maderaB, 'madera');          // Pasillo central
-    piso(4, 17, 28, 34, PAL.baldosaA, PAL.baldosaB);                   // Coworking agentes
-    piso(32, 17, 56, 34, PAL.baldosaC, PAL.baldosaD);                  // Coworking equipo
-
-    // Muros: cara del muro del fondo (2 baldosas) con ventanas, bordes de 1 baldosa
-    r(3 * TP, 2 * TP, 55 * TP, TP, PAL.muro);
-    r(4 * TP, 3 * TP, 53 * TP, 2 * TP, PAL.cara);
-    r(4 * TP, 5 * TP - 3, 53 * TP, 3, PAL.zocalo);
-    const ventana = (tx, w) => {
-      r(tx * TP, 3 * TP + 3, w * TP, TP + 6, PAL.marco);
-      r(tx * TP + 2, 3 * TP + 5, w * TP - 4, TP + 2, PAL.ventana);
-      for (let k = 1; k < w; k++) r((tx + k) * TP - 1, 3 * TP + 5, 2, TP + 2, PAL.marco);
-      r(tx * TP + 3, 3 * TP + 6, 4, TP, PAL.ventanaBrillo);
-    };
-    [[6, 3], [12, 3], [37, 3], [50, 4]].forEach(([x, w]) => ventana(x, w));
-    r(3 * TP, 2 * TP, TP, 34 * TP, PAL.muro);       // izquierdo
-    r(57 * TP, 2 * TP, TP, 34 * TP, PAL.muro);      // derecho
-    r(3 * TP, 35 * TP, 55 * TP, TP, PAL.muro);      // abajo
-    // Divisiones de las oficinas de arriba
-    const muroV = (tx, ty0, ty1) => { r(tx * TP, ty0 * TP, TP, (ty1 - ty0 + 1) * TP, PAL.muro); r(tx * TP + 2, ty0 * TP, TP - 4, 2, PAL.caraBorde); };
-    muroV(18, 3, 13); muroV(34, 3, 13);
-    const muroH = (tx0, tx1, ty) => { r(tx0 * TP, ty * TP, (tx1 - tx0 + 1) * TP, TP / 2, PAL.muro); r(tx0 * TP, ty * TP + TP / 2, (tx1 - tx0 + 1) * TP, TP / 2, PAL.cara); };
-    muroH(4, 8, 13); muroH(12, 18, 13);      // puerta de Jeff en x 9–11
-    muroH(19, 24, 13); muroH(28, 34, 13);    // puerta del Jefe IA en x 25–27
-    muroH(35, 43, 13); muroH(47, 56, 13);    // puerta de la sala en x 44–46
-    // Marcos de puerta (madera clara)
-    [[9, 11], [25, 27], [44, 46]].forEach(([a, b]) => { r(a * TP - 2, 13 * TP, 2, TP, '#a07a52'); r((b + 1) * TP, 13 * TP, 2, TP, '#a07a52'); });
-
-    // ---- Muebles ----
-    const estante = (x, y) => {
-      r(x, y, 30, 26, '#4a3324'); r(x + 2, y + 2, 26, 22, '#2e2018');
-      const cols = ['#c0392b', '#2e86c1', '#27ae60', '#d4ac0d', '#8e44ad', '#e67e22'];
-      [y + 3, y + 10, y + 17].forEach((yy, f) => { for (let i = 0; i < 6; i++) r(x + 3 + i * 4, yy + (i % 2), 3, 6 - (i % 2), cols[(i + f * 2) % 6]); r(x + 2, yy + 6, 26, 1, '#4a3324'); });
-    };
-    const planta = (x, y, grande) => {
-      const s = grande ? 1.4 : 1;
-      r(x + 3 * s, y + 10 * s, 8 * s, 6 * s, '#8a5a3b'); r(x + 3 * s, y + 10 * s, 8 * s, 1, '#a8714b');
-      [[0, 4, 6, 6], [6, 2, 7, 7], [3, 0, 6, 6], [8, 6, 6, 5], [1, 7, 5, 4]].forEach(([dx, dy, w, h], i) =>
-        r(x + dx * s, y + dy * s, w * s, h * s, i % 2 ? '#2f8f4e' : '#3fae5f'));
-      r(x + 5 * s, y + 2 * s, 2, 2, '#6fd08a');
-    };
-    const sofa = (x, y, w, col, osc) => { r(x, y, w, 8, osc); r(x, y + 8, w, 10, col); r(x - 3, y + 4, 4, 14, osc); r(x + w - 1, y + 4, 4, 14, osc); r(x + 2, y + 10, w - 4, 1, 'rgba(255,255,255,.15)'); };
-    const silla = (x, y, col) => { r(x, y, 10, 9, col || '#2d3340'); r(x + 1, y + 1, 8, 2, 'rgba(255,255,255,.12)'); };
-    const alfombra = (x, y, w, h, col, borde) => { r(x, y, w, h, borde); r(x + 3, y + 3, w - 6, h - 6, col); };
-    const pizarra = (x, y) => { r(x, y, 40, 22, '#d5d8dc'); r(x + 2, y + 2, 36, 18, '#ffffff'); r(x + 6, y + 6, 14, 2, '#e74c3c'); r(x + 6, y + 11, 22, 2, '#3498db'); r(x + 24, y + 5, 8, 8, '#f1c40f'); };
-    const lampara = (x, y) => { r(x + 3, y + 4, 2, 18, '#9aa3ad'); r(x, y, 8, 5, '#f5e6a8'); r(x + 1, y + 21, 6, 2, '#5b636d'); };
-
-    // Oficina de Jeff
-    alfombra(7 * TP, 7 * TP, 8 * TP, 5 * TP, '#7a2e2e', '#5c2222');
-    estante(5 * TP, 3 * TP + 6); estante(13 * TP + 4, 3 * TP + 6);
-    planta(16 * TP, 5 * TP, true); planta(4 * TP + 2, 11 * TP);
-    sofa(4 * TP + 4, 9 * TP, 20, '#3f6aa1', '#2f527f');
-    lampara(15 * TP + 8, 9 * TP);
-    // Oficina del Jefe IA: pantalla del día en el muro
-    r(22 * TP, 3 * TP + 2, 9 * TP, 2 * TP - 2, '#0b0f17'); r(22 * TP + 2, 3 * TP + 4, 9 * TP - 4, 2 * TP - 6, '#111a2b');
-    (d.programa || []).slice(0, 6).forEach((p, i) => r(22 * TP + 6, 3 * TP + 7 + i * 4, (p.hecha ? 40 : 24) + (i * 7) % 30, 2, p.hecha ? '#4ade80' : '#94a3b8'));
-    planta(19 * TP + 2, 5 * TP, true); planta(32 * TP, 5 * TP, true);
-    alfombra(22 * TP, 7 * TP, 9 * TP, 5 * TP, '#1e3a5f', '#172e4b');
-    // Sala de reuniones
-    pizarra(36 * TP, 3 * TP + 4);
-    r(43 * TP, 3 * TP + 2, 6 * TP, 2 * TP - 4, '#0b0f17'); r(43 * TP + 2, 3 * TP + 4, 6 * TP - 4, 2 * TP - 8, '#1d3557');
-    const mx = 40 * TP, my = 7 * TP + 8;
-    for (let i = 0; i < 6; i++) { silla(mx + 8 + i * 26, my - 12); silla(mx + 8 + i * 26, my + 34); }
-    silla(mx - 12, my + 11); silla(mx + 166, my + 11);
-    r(mx, my, 164, 32, '#c9c4bb'); r(mx + 2, my + 2, 160, 26, '#efebe4'); r(mx + 2, my + 28, 160, 2, '#b5afa5');
-    [[mx + 30, my + 8], [mx + 80, my + 12], [mx + 120, my + 6]].forEach(([x, y]) => r(x, y, 10, 7, '#2b303a'));
-    planta(55 * TP, 5 * TP, true); planta(35 * TP + 2, 11 * TP);
-    // Zona de descanso del coworking de agentes y pizarra del equipo
-    alfombra(9 * TP, 30 * TP, 12 * TP, 4 * TP, '#2f4858', '#26394a');
-    sofa(10 * TP, 30 * TP + 6, 3 * TP, '#3f6aa1', '#2f527f'); sofa(16 * TP, 30 * TP + 6, 3 * TP, '#3f6aa1', '#2f527f');
-    r(14 * TP, 31 * TP + 4, 26, 16, '#c9a27a'); r(14 * TP + 2, 31 * TP + 6, 22, 12, '#e0bf96'); r(14 * TP + 8, 31 * TP + 9, 6, 5, '#f5f5f5');
-    planta(21 * TP + 4, 30 * TP, true); planta(7 * TP, 30 * TP, true);
-    r(50 * TP, 32 * TP, 3 * TP, 2 * TP, '#5b4636'); r(50 * TP + 2, 32 * TP + 2, 3 * TP - 4, 6, '#8b6b52');
-    planta(50 * TP + 4, 31 * TP - 4); planta(51 * TP + 8, 31 * TP - 4);
-    // Pasillo: rincón de café y plantas
-    r(30 * TP - 6, 14 * TP + 4, 28, 14, '#5b4636'); r(30 * TP - 4, 14 * TP + 2, 24, 4, '#8b6b52'); r(30 * TP, 14 * TP - 2, 8, 6, '#2b303a'); r(30 * TP + 10, 14 * TP, 5, 4, '#f5f5f5');
-    [[4, 14], [56, 14], [4, 33], [56, 33], [28, 33], [32, 33], [16, 33], [44, 33]].forEach(([x, y]) => planta(x * TP, y * TP));
-    lampara(14 * TP, 14 * TP); lampara(46 * TP, 14 * TP);
-    // Árboles afuera (pinos con nieve y árboles redondos)
-    const pino = (x, y) => {
-      r(x + 9, y + 26, 6, 6, '#5a3a22');
-      [[0, 18, 24, 9], [3, 10, 18, 9], [6, 3, 12, 8], [9, 0, 6, 4]].forEach(([dx, dy, w, h]) => { r(x + dx, y + dy, w, h, '#1f6b43'); r(x + dx, y + dy, w, 2, '#e8f1f2'); r(x + dx + w - 4, y + dy + 2, 4, h - 2, '#18563a'); });
-      r(x + 2, y + 32, 20, 3, 'rgba(0,0,0,.25)');
-    };
-    const redondo = (x, y) => {
-      r(x + 12, y + 26, 6, 8, '#5a3a22');
-      [[4, 6, 22, 18], [0, 12, 30, 12], [8, 0, 16, 10]].forEach(([dx, dy, w, h]) => r(x + dx, y + dy, w, h, '#3d8b4f'));
-      r(x + 8, y + 3, 6, 4, '#5fb36f'); r(x + 4, y + 13, 5, 4, '#5fb36f'); r(x + 20, y + 18, 6, 4, '#2f6f3e');
-      r(x + 3, y + 33, 24, 3, 'rgba(0,0,0,.25)');
-    };
-    for (let y = 1; y < MH - 2; y += 3) { (y % 2 ? pino : redondo)(2, y * TP); (y % 2 ? redondo : pino)(58 * TP + 2, y * TP); }
-    for (let x = 6; x < MW - 4; x += 5) { (x % 2 ? pino : redondo)(x * TP, 36 * TP); }
-    for (let x = 6; x < MW - 4; x += 7) pino(x * TP + 8, -14);
-    return c;
-  }
-
-  /** Personaje pixel: persona (piel, pelo, camisa) o robot (agente). Coordenadas lógicas, mirando hacia el frente. */
-  function dibujarPersonaje(g, x, y, p, t, esRobot) {
-    const r = (xx, yy, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(x + xx), Math.round(y + yy), w, h); };
-    const trabajando = p.estado === 'trabajando';
-    const sube = trabajando ? (Math.floor(t * 4 + p._fase) % 2) : (Math.floor(t * 1.2 + p._fase) % 4 === 0 ? 1 : 0);
-    if (esRobot) {
-      const luz = HEX(COLOR_ESTADO[p.estado] || 0x94a3b8);
-      r(6, -4 + sube, 1, 4, '#9aa3ad');
-      r(5, -6 + sube, 3, 3, (trabajando && Math.floor(t * 3) % 2) ? '#ffffff' : luz);
-      r(0, 0 + sube, 13, 10, '#1b1f27');            // contorno cabeza
-      r(1, 1 + sube, 11, 8, '#cfd6de');
-      r(2, 3 + sube, 9, 3, '#0f172a');
-      r(3, 4 + sube, 2, 1, '#38bdf8'); r(8, 4 + sube, 2, 1, '#38bdf8');
-      r(1, 10, 11, 9, '#1b1f27'); r(2, 11, 9, 7, '#aeb7c2');
-      r(5, 13, 3, 3, luz);
-      r(-1, 11, 3, 6, '#1b1f27'); r(11, 11, 3, 6, '#1b1f27');
-      r(0, 12, 1, 4, '#cfd6de'); r(12, 12, 1, 4, '#cfd6de');
-      return;
-    }
-    const h = hash(p.nombre);
-    const piel = HEX(PIELES[h % PIELES.length]);
-    const pelo = HEX(PELOS[(h >>> 3) % PELOS.length]);
-    const ropa = HEX(ROPA_AREA[p.area] || [0x0ea5e9, 0x65a30d, 0x9333ea, 0xdc2626][h % 4]);
-    const largo = (h >>> 5) % 3 === 0;
-    r(0, 0 + sube, 12, 11, '#14161b');             // contorno cabeza
-    r(1, 1 + sube, 10, 9, piel);
-    r(1, 0 + sube, 10, 3, pelo); r(0, 1 + sube, 2, largo ? 10 : 4, pelo); r(10, 1 + sube, 2, largo ? 10 : 4, pelo);
-    r(3, 5 + sube, 2, 2, '#1b1b1b'); r(7, 5 + sube, 2, 2, '#1b1b1b');
-    r(4, 8 + sube, 4, 1, 'rgba(0,0,0,.25)');
-    r(0, 11, 12, 9, '#14161b'); r(1, 11, 10, 8, ropa);
-    r(1, 11, 10, 1, 'rgba(255,255,255,.2)');
-    const mano = trabajando ? Math.floor(t * 8 + p._fase) % 2 : 0;
-    r(-1, 13, 2, 5, ropa); r(11, 13, 2, 5, ropa);
-    r(-1, 18 - mano, 2, 2, piel); r(11, 17 + mano, 2, 2, piel);
-  }
-
-  /** Escritorio blanco visto desde arriba con laptop mirando a quien está sentado (vemos su tapa con la luz de estado). */
-  function dibujarEscritorio(g, x, y, estado, t, fase) {
-    const r = (xx, yy, w, h, col) => { g.fillStyle = col; g.fillRect(x + xx, y + yy, w, h); };
-    r(0, 0, 44, 22, '#a9a49b'); r(0, 0, 44, 18, '#ecebe7'); r(0, 0, 44, 1, '#ffffff');
-    r(2, 20, 3, 4, '#7d776e'); r(39, 20, 3, 4, '#7d776e');
-    r(14, 2, 16, 10, '#3a3f4a'); r(15, 3, 14, 8, '#4b5260');
-    const luz = HEX(COLOR_ESTADO[estado] || 0x94a3b8);
-    const apagado = estado === 'trabajando' && Math.floor(t * 2 + fase) % 3 === 0;
-    r(20, 6, 4, 3, apagado ? '#4b5260' : luz);
-    r(33, 6, 6, 5, '#f5f5f5'); r(34, 7, 4, 3, '#8b5e3c');   // taza
-    r(4, 4, 7, 9, '#fef3c7'); r(5, 6, 5, 1, '#d6c38a'); r(5, 8, 4, 1, '#d6c38a');
-  }
-
-  function montarOficinaPixel(d) {
-    detenerOficina3D();
-    const cont = $('#o3Lienzo');
-    const lienzo = document.createElement('canvas');
-    cont.appendChild(lienzo);
-    cont.classList.add('o3-pixel');
-    const g = lienzo.getContext('2d');
-    const fondo = fondoPixel(d);
-    const anchoMapa = MW * TP, altoMapa = MH * TP;
-
-    // Puestos
-    const puestos = [];
-    const sentar = (info, x, y, esRobot) => { info._fase = Math.random() * 6; puestos.push({ info, x, y, esRobot }); };
-    const todos = prepararPixel(d);
-    const agentes = todos.filter(x => x.tipo === 'agente');
-    const jefe = agentes.find(a => a.id === 'jefe');
-    if (jefe) sentar(jefe, 24 * TP + 6, 8 * TP, true);
-    agentes.filter(a => a.id !== 'jefe').forEach((a, k) => sentar(a, (6 + (k % 3) * 7.5) * TP, (19 + Math.floor(k / 3) * 7) * TP, true));
-    const personas = todos.filter(x => x.tipo === 'persona');
-    const jeff = personas.find(p => /^jeff/i.test(p.nombre));
-    if (jeff) sentar(jeff, 9 * TP + 6, 8 * TP, false);
-    personas.filter(p => p !== jeff).forEach((p, i) => sentar(p, (34 + (i % 3) * 7.5) * TP, (18.5 + Math.floor(i / 3) * 5.4) * TP, false));
-
-    // Cámara: encaja el mapa; arrastrar mueve, rueda acerca
-    const cam = { zoom: 1, x: anchoMapa / 2, y: altoMapa / 2 };
-    let escala = 1;
-    const medir = () => {
-      const w = cont.clientWidth || 900, h = cont.clientHeight || 560;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      lienzo.width = Math.round(w * dpr); lienzo.height = Math.round(h * dpr);
-      lienzo.style.width = w + 'px'; lienzo.style.height = h + 'px';
-      escala = Math.min(w / anchoMapa, h / altoMapa) * dpr;
-    };
-    medir();
-    const aPantalla = (x, y) => { const s = escala * cam.zoom; return [(x - cam.x) * s + lienzo.width / 2, (y - cam.y) * s + lienzo.height / 2]; };
-    const aMapa = (sx, sy) => { const s = escala * cam.zoom; return [(sx - lienzo.width / 2) / s + cam.x, (sy - lienzo.height / 2) / s + cam.y]; };
-
-    const etiqueta = (texto, sx, sy, colorPunto, opts = {}) => {
-      const dpr = lienzo.width / (cont.clientWidth || 1);
-      const fs = Math.round((opts.tam || 11) * dpr);
-      g.font = (opts.peso || '600') + ' ' + fs + 'px system-ui, sans-serif';
-      const tw = g.measureText(texto).width;
-      const pad = 6 * dpr, punto = colorPunto ? 10 * dpr : 0;
-      const w = tw + pad * 2 + punto, h = fs + 8 * dpr;
-      const x = Math.round(sx - w / 2), y = Math.round(sy - h);
-      g.fillStyle = opts.fondo || 'rgba(17,19,24,.88)';
-      g.beginPath();
-      if (g.roundRect) g.roundRect(x, y, w, h, h / 2); else g.rect(x, y, w, h);
-      g.fill();
-      if (colorPunto) { g.fillStyle = colorPunto; g.beginPath(); g.arc(x + pad + 3 * dpr, y + h / 2, 3.5 * dpr, 0, Math.PI * 2); g.fill(); }
-      g.fillStyle = opts.color || '#ffffff';
-      g.textBaseline = 'middle';
-      g.fillText(texto, x + pad + punto, y + h / 2 + 0.5);
-    };
-
-    const areas = [['Oficina de Jeff', 11, 12.3], ['Jefe de Marketing IA', 26, 12.3], ['Sala de reuniones', 46, 12.3],
-      ['Coworking · Agentes IA', 16.5, 34.4], ['Coworking · Equipo', 44.5, 34.4]];
-    const CORTO = { jefe: 'Jefe de Marketing IA', auditor: 'Auditor', analista: 'Analista', tendencias: 'Tendencias', creativo: 'Creativo',
-      comunicacion: 'Comunicación', planificador: 'Planificador' };
-    const reloj0 = performance.now();
-    const cuadro = () => {
-      if (S.vista !== 'oficina3d' || !document.body.contains(lienzo)) return detenerOficina3D();
-      const t = (performance.now() - reloj0) / 1000;
-      const s = escala * cam.zoom;
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      g.fillStyle = '#1a231e';
-      g.fillRect(0, 0, lienzo.width, lienzo.height);
-      g.imageSmoothingEnabled = false;
-      g.setTransform(s, 0, 0, s, lienzo.width / 2 - cam.x * s, lienzo.height / 2 - cam.y * s);
-      g.drawImage(fondo, 0, 0);
-      // De atrás hacia adelante: silla, personaje, escritorio
-      puestos.slice().sort((a, b) => a.y - b.y).forEach(pu => {
-        g.fillStyle = '#2d3340'; g.fillRect(pu.x + 15, pu.y - 26, 14, 10); g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(pu.x + 16, pu.y - 25, 12, 2);
-        g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(pu.x + 14, pu.y - 2, 16, 3);
-        dibujarPersonaje(g, pu.x + 16, pu.y - 20, pu.info, t, pu.esRobot);
-        dibujarEscritorio(g, pu.x, pu.y, pu.info.estado, t, pu.info._fase);
-      });
-      // Textos en pantalla (nítidos a cualquier zoom)
-      g.setTransform(1, 0, 0, 1, 0, 0);
-      areas.forEach(([txt, tx, ty]) => { const [sx, sy] = aPantalla(tx * TP, ty * TP); etiqueta(txt, sx, sy, '', { fondo: 'rgba(0,0,0,.35)', color: 'rgba(255,255,255,.8)', tam: 11, peso: '500' }); });
-      puestos.forEach(pu => {
-        const [sx, sy] = aPantalla(pu.x + 22, pu.y - 26);
-        etiqueta(pu.info.tipo === 'agente' ? (CORTO[pu.info.id] || pu.info.nombre) : pu.info.nombre, sx, sy, HEX(COLOR_ESTADO[pu.info.estado] || 0x94a3b8));
-        if (pu.info.burbuja && cam.zoom >= 1) {
-          const txt = pu.info.burbuja.length > 30 ? pu.info.burbuja.slice(0, 29) + '…' : pu.info.burbuja;
-          etiqueta(txt, sx, sy - 22 * (lienzo.width / (cont.clientWidth || 1)), '', { fondo: 'rgba(255,255,255,.95)', color: '#111827', tam: 10, peso: '500' });
-        }
-      });
-      O3.raf = requestAnimationFrame(cuadro);
-    };
-    cuadro();
-
-    // Interacción
-    let arrastre = null, movido = 0;
-    lienzo.addEventListener('pointerdown', e => { arrastre = { x: e.clientX, y: e.clientY }; movido = 0; lienzo.setPointerCapture(e.pointerId); });
-    lienzo.addEventListener('pointermove', e => {
-      if (!arrastre) return;
-      const dpr = lienzo.width / (cont.clientWidth || 1);
-      const dx = (e.clientX - arrastre.x) * dpr, dy = (e.clientY - arrastre.y) * dpr;
-      movido += Math.abs(dx) + Math.abs(dy);
-      cam.x = Math.max(0, Math.min(anchoMapa, cam.x - dx / (escala * cam.zoom)));
-      cam.y = Math.max(0, Math.min(altoMapa, cam.y - dy / (escala * cam.zoom)));
-      arrastre = { x: e.clientX, y: e.clientY };
-    });
-    lienzo.addEventListener('pointerup', e => {
-      if (arrastre && movido < 6) {
-        const b = lienzo.getBoundingClientRect();
-        const dpr = lienzo.width / b.width;
-        const [mx, my] = aMapa((e.clientX - b.left) * dpr, (e.clientY - b.top) * dpr);
-        const pu = puestos.find(p => mx >= p.x + 8 && mx <= p.x + 36 && my >= p.y - 30 && my <= p.y + 22);
-        mostrarFicha(pu ? pu.info : null);
-      }
-      arrastre = null;
-    });
-    lienzo.addEventListener('wheel', e => {
-      e.preventDefault();
-      // Acerca hacia donde está el cursor: ese punto del mapa queda fijo en pantalla.
-      const b = lienzo.getBoundingClientRect();
-      const dpr = lienzo.width / b.width;
-      const sx = (e.clientX - b.left) * dpr, sy = (e.clientY - b.top) * dpr;
-      const [mx, my] = aMapa(sx, sy);
-      cam.zoom = Math.max(1, Math.min(4, cam.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
-      if (cam.zoom === 1) { cam.x = anchoMapa / 2; cam.y = altoMapa / 2; return; }
-      const sz = escala * cam.zoom;
-      cam.x = mx - (sx - lienzo.width / 2) / sz;
-      cam.y = my - (sy - lienzo.height / 2) / sz;
-    }, { passive: false });
-
-    const ajustar = () => medir();
-    O3.ajustar = ajustar;
-    window.addEventListener('resize', ajustar);
-    document.addEventListener('fullscreenchange', ajustar);
-    // Cada minuto en segundo plano: actualiza estados y burbujas sin mover la cámara.
-    programarRefresco(nd => {
-      const nuevos = {};
-      prepararPixel(nd).forEach(x => { nuevos[x.tipo + ':' + x.id] = x; });
-      const mismos = puestos.length === Object.keys(nuevos).length && puestos.every(pu => nuevos[pu.info.tipo + ':' + pu.info.id]);
-      if (!mismos) { cont.innerHTML = ''; return montarOficinaPixel(nd); }
-      puestos.forEach(pu => { const fase = pu.info._fase; Object.assign(pu.info, nuevos[pu.info.tipo + ':' + pu.info.id]); pu.info._fase = fase; });
-    });
-  }
-
-  function prepararPixel(d) {
-    return d.agentes.map(a => Object.assign({}, a, { tipo: 'agente',
-      burbuja: a.estado === 'trabajando' ? 'Trabajando…' : a.ultima ? a.ultima.titulo : '' }))
-      .concat(d.personas.map(p => Object.assign({}, p, { tipo: 'persona', burbuja: p.actual ? '▶ ' + p.actual : '' })));
   }
 })();
 </script>
