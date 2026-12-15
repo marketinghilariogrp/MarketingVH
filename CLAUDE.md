@@ -105,3 +105,7 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   marca y red, en la hoja Interacciones_diarias (se agrega a ESQUEMA en tiempo de ejecución). Se instala con
   instalarConteoInteracciones(). Requiere los permisos instagram_manage_messages, instagram_manage_comments, pages_messaging y
   pages_read_user_content en la app «MarketingVH Auditoria» y un META_TOKEN generado con ellos (conectarMeta()).
+- Alcance de historias (Interacciones.gs): trigger alcanceHistoriasCadaHora lee cada hora las historias activas de cada Instagram
+  conectado (reach, views, replies) y las guarda/actualiza en la hoja Historias_alcance (una fila por historia). Se instala con
+  instalarAlcanceHistorias(); resumenAlcanceHistorias() da el promedio por marca, entre semana/fin de semana y franja horaria,
+  para ajustar cada mes las horas de historias recomendadas a las community managers.

@@ -155,3 +155,85 @@ function contarInteraccionesDia() {
   const r = contarInteracciones_(sumarDias_(hoy_(), -1));
   console.log(r.estado + ' · ' + r.detalle);
 }
+
+/* ---------- Alcance de historias (para ajustar las horas recomendadas) ---------- */
+
+const COLUMNAS_HISTORIAS_ALCANCE = ['id', 'plataforma_id', 'marca', 'publicado_en', 'dia_semana', 'hora',
+  'alcance', 'vistas', 'respuestas', 'enlace', 'actualizado'];
+
+function esquemaHistoriasAlcance_() {
+  if (!ESQUEMA.Historias_alcance) ESQUEMA.Historias_alcance = COLUMNAS_HISTORIAS_ALCANCE;
+}
+
+/**
+ * Cada hora: lee las historias activas (últimas 24 h) de cada Instagram conectado y guarda su alcance.
+ * Una fila por historia; mientras sigue activa se actualiza, así queda el valor más cercano al final.
+ */
+function registrarAlcanceHistorias_() {
+  esquemaHistoriasAlcance_();
+  const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const cuentas = leerTabla_('Redes_cuentas').filter(c => c.activo === 'SI' && c.red === 'Instagram' &&
+    c.fuente === 'api' && c.plataforma_id);
+  const filas = [], errores = [];
+  cuentas.forEach(c => {
+    try {
+      historiasIG_(c.plataforma_id).forEach(h => {
+        const m = {};
+        ['reach', 'views', 'replies'].forEach(k => {
+          try {
+            const d = metaGet_(h.plataforma_id + '/insights', { metric: k }).data;
+            if (d && d[0] && d[0].values && d[0].values[0]) m[k] = d[0].values[0].value;
+          } catch (e) { /* métrica no disponible */ }
+        });
+        const f = h.publicado_en;
+        filas.push({ plataforma_id: h.plataforma_id, marca: c.marca, publicado_en: f,
+          dia_semana: f ? dias[new Date(f.slice(0, 10) + 'T12:00:00Z').getUTCDay()] : '', hora: f ? f.slice(11, 13) : '',
+          alcance: m.reach == null ? '' : m.reach, vistas: m.views == null ? '' : m.views,
+          respuestas: m.replies == null ? '' : m.replies, enlace: h.enlace });
+      });
+    } catch (e) { errores.push(c.marca + ': ' + e.message); }
+  });
+  conLock_(() => {
+    const existentes = leerTabla_('Historias_alcance');
+    const nuevas = [];
+    filas.forEach(f => {
+      f.actualizado = ahora_();
+      const prev = existentes.find(x => x.plataforma_id === String(f.plataforma_id));
+      if (prev) { f.id = prev.id; f._fila = prev._fila; escribirFila_('Historias_alcance', f); }
+      else { f.id = uuid_(); nuevas.push(f); }
+    });
+    agregarFilas_('Historias_alcance', nuevas);
+  });
+  return { historias: filas.length, errores: errores };
+}
+
+function alcanceHistoriasCadaHora() {
+  try { registrarAlcanceHistorias_(); } catch (e) { console.error('Alcance de historias: ' + e.message); }
+}
+
+/** Promedio de alcance por marca y franja horaria (solo historias con dato). Para revisar cada mes. */
+function resumenAlcanceHistorias(desde) {
+  esquemaHistoriasAlcance_();
+  desde = desde || sumarDias_(hoy_(), -30);
+  const franja = h => { h = Number(h); return h < 8 ? 'antes de 8' : h < 12 ? '8-12' : h < 15 ? '12-15' : h < 19 ? '15-19' : h < 21 ? '19-21' : '21 o más'; };
+  const acc = {};
+  leerTabla_('Historias_alcance').filter(x => x.alcance !== '' && x.publicado_en.slice(0, 10) >= desde).forEach(x => {
+    const finde = x.dia_semana === 'sábado' || x.dia_semana === 'domingo' ? 'fin de semana' : 'entre semana';
+    const k = x.marca + ' · ' + finde + ' · ' + franja(x.hora);
+    acc[k] = acc[k] || { n: 0, suma: 0 };
+    acc[k].n++; acc[k].suma += Number(x.alcance) || 0;
+  });
+  const out = Object.keys(acc).sort().map(k => k + ': ' + Math.round(acc[k].suma / acc[k].n) + ' de alcance promedio (' + acc[k].n + ' historias)');
+  console.log(out.join('\n') || 'Todavía no hay historias con alcance registrado.');
+  return out;
+}
+
+/** Ejecutar una vez desde el editor: programa la lectura de historias cada hora y hace la primera. */
+function instalarAlcanceHistorias() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'alcanceHistoriasCadaHora')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('alcanceHistoriasCadaHora').timeBased().everyHours(1).create();
+  const r = registrarAlcanceHistorias_();
+  console.log('Lectura de historias cada hora programada. Primera lectura: ' + r.historias + ' historias activas' +
+    (r.errores.length ? '. Errores: ' + r.errores.join(' | ') : '.'));
+}
