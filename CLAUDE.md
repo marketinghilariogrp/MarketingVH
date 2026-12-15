@@ -100,3 +100,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - Exportar publicaciones (exportarPublicaciones_ en Auditoria.gs): encargo auditor / exportar_publicaciones, marca y «desde AAAA-MM-DD»
   en instruccion; escribe en la hoja Exportaciones (IG por API o Business Discovery, FB por API; historias no). marcarLectura_ deja
   ultima_lectura en Redes_cuentas tanto en historias como en publicaciones.
+- Interacciones (Interacciones.gs, dic 2026): cuenta cada día (trigger propio conteoInteraccionesDiario, 8:00, día anterior)
+  mensajes directos (conversaciones de Messenger e Instagram vía la página) y comentarios de terceros con y sin respuesta, por
+  marca y red, en la hoja Interacciones_diarias (se agrega a ESQUEMA en tiempo de ejecución). Se instala con
+  instalarConteoInteracciones(). Requiere los permisos instagram_manage_messages, instagram_manage_comments, pages_messaging y
+  pages_read_user_content en la app «MarketingVH Auditoria» y un META_TOKEN generado con ellos (conectarMeta()).
