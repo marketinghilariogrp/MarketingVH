@@ -89,6 +89,13 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   creado_por = Claude). procesarEncargos_ (cada minuto) ejecuta auditar_historias / auditar_publicaciones (auditor),
   analizar_metricas (analista), planificar_dia (planificador); sin acción solo se anota. Las ideas de creativo/tendencias las
   escribe Claude directo en Hallazgos (agente_id, tipo idea/tendencia, estado nuevo). Sin llave, la pantalla del chat muestra los encargos.
+- Buzón del Jefe IA (JefeIA.gs, hoja Buzon_jefe; sin llave de la API reemplaza al chat en Oficina en vivo y en Chat con el Jefe IA):
+  el director escribe varios mensajes (estado borrador; «Quitar» → eliminado). «📨 Claude, revisa el buzón» los pasa a enviado con
+  un lote y abre claude.ai/new?q=<pedido> (gratis, con su plan); el Jefe IA (skill jefe-marketing-ia + conector de Sheets) escribe
+  respuesta, respondido y estado = respondido en la misma fila. avisarRespuestasBuzon_ (cada minuto) avisa en la campana (avisado = SI).
+  No hay respuesta automática: Claude solo lee el buzón cuando el director envía el pedido en Claude.
+- Oficina en vivo, modos: «Todos a trabajar» (nadie deja el escritorio, sin pausa automática) y «Relax» (localStorage
+  vh_oficina_ambiente). Etiquetas cortas: iniciales + color de estado + ícono de actividad; clic = ficha completa.
 - Exportar publicaciones (exportarPublicaciones_ en Auditoria.gs): encargo auditor / exportar_publicaciones, marca y «desde AAAA-MM-DD»
   en instruccion; escribe en la hoja Exportaciones (IG por API o Business Discovery, FB por API; historias no). marcarLectura_ deja
   ultima_lectura en Redes_cuentas tanto en historias como en publicaciones.

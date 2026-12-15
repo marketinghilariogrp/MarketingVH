@@ -51,7 +51,7 @@
         <div class="o3-caja" id="o3">
           <div class="o3-barra">
             <span><b>Oficina de marketing</b> · <span id="o3Hora">${esc(diaSemana(d.hoy))} ${esc(fmtFecha(d.hoy))} · ${esc(d.ahora)}</span></span>
-            <span><span class="o3-modo"><button class="btn mini" data-amb="trabajo" title="Todos se quedan en su escritorio">💼 Todos a trabajar</button><button class="btn mini" data-amb="relax" title="Cada uno trabaja, camina y se da sus pausas">🌴 Relax</button></span> <button class="btn mini" id="o3Pausa">🤸 Pausa activa grupal</button> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Centrar">◎ Centrar</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
+            <span><span class="o3-modo"><button class="btn mini" data-amb="trabajo" title="Todos se quedan en su escritorio">💼 Todos a trabajar</button><button class="btn mini" data-amb="relax" title="Cada uno trabaja, camina y se da sus pausas">🌴 Relax</button></span> <button class="btn mini" id="o3Pausa" title="Todos hacen una pausa activa de un minuto">🤸 Pausa activa</button> <button class="btn mini primario" id="o3Chat">💬 Buzón del Jefe IA</button> <button class="btn mini" id="o3Revisar" title="Envía tus mensajes del buzón y abre Claude para que el Jefe IA los lea">📨 Claude, revisa el buzón</button> <button class="btn mini" id="o3Centrar" title="Volver a tu personaje">◎ Centrar</button> <button class="btn mini" id="o3Lista" title="Vista de lista">☰ Lista</button> <button class="btn mini" id="o3Pantalla" title="Pantalla completa">⛶</button></span>
           </div>
           <div class="o3-lienzo" id="o3Lienzo" tabindex="0"></div>
           <div class="o3-etqs" id="o3Etqs"></div>
@@ -64,6 +64,11 @@
         </div>`;
       $('#o3Lista').onclick = () => irA('oficina');
       $('#o3Chat').onclick = abrirChat3D;
+      $('#o3Revisar').onclick = async () => {
+        const r = await revisarBuzonJefe();
+        if (window.alCambiarBuzon) window.alCambiarBuzon(r);
+        if (!$('#o3ChatPanel').hidden) montarChatJefe($('#o3ChatCuerpo'));
+      };
       $('#o3ChatCerrar').onclick = () => { $('#o3ChatPanel').hidden = true; };
       $('#o3Pantalla').onclick = () => { const c = $('#o3'); if (document.fullscreenElement) document.exitFullscreen(); else if (c.requestFullscreen) c.requestFullscreen(); };
       montarOficina(d);
@@ -888,13 +893,11 @@
         <div><span>ESTADO:</span><b class="${error ? 'rojo' : 'verde'}">${error ? 'CON ERROR' : 'OPERATIVO'}</b></div>
         <div class="o3-ley"><span><i class="verde"></i>trabajando / al día</span><span><i class="azul"></i>pendientes</span><span><i class="gris"></i>en espera</span><span><i class="morado"></i>en pausa</span><span><i class="rojo"></i>error</span></div>
         <div class="o3-ley">🤸 pausa activa · ☕💧 café/agua · 👥 reunión · 📝 pizarra · 🚶 paseo · clic = ficha completa</div>`;
-      const msgs = (dd.feed || []).slice(0, 3).reverse();
-      $('#o3Feed').innerHTML = `<div class="o3-vt"><span>JEFE IA · ACTIVIDAD</span><span>_ □ ×</span></div>
-        <div class="o3-vc">${msgs.length ? msgs.map(m => `<p><b>${esc(m.autor || m.agente)}:</b> ${esc(String(m.titulo || '').slice(0, 90))}</p>`).join('') : '<p>Sin actividad todavía.</p>'}</div>
-        <div class="o3-vi">Escribe al Jefe IA… <span>➤</span></div>`;
+      pintarBuzonVentana(dd.buzon);
       $('#o3Feed').onclick = abrirChat3D;
     };
     pintarPaneles(d);
+    window.alCambiarBuzon = b => { if (b && $('#o3Feed')) { d.buzon = Object.assign({}, d.buzon, { borradores: b.borradores, esperando: b.esperando }); pintarBuzonVentana(d.buzon); } };
 
     /* --- bucle --- */
     const v3 = new THREE.Vector3();
@@ -1028,6 +1031,8 @@
 
     const ajustar = () => {
       capa.style.top = cont.offsetTop + 'px';
+      // si la barra ocupa dos líneas, las ventanas flotantes bajan con ella
+      ['#o3Feed', '#o3Aviso', '#o3Ficha', '#o3ChatPanel'].forEach(sel => { const el = $(sel); if (el) el.style.top = (cont.offsetTop + 8) + 'px'; });
       const w = cont.clientWidth, h = cont.clientHeight;
       if (!w || !h) return;
       renderer.setSize(w, h);
@@ -1056,6 +1061,19 @@
       d.aprobaciones = nd.aprobaciones;
       pintarPaneles(nd);
     });
+  }
+
+  /** Ventana del buzón (arriba a la izquierda): cuántos mensajes faltan enviar, cuántos esperan a Claude y la última respuesta. */
+  function pintarBuzonVentana(bz) {
+    bz = bz || { borradores: 0, esperando: 0, ultima: null };
+    const lineas = [];
+    if (bz.borradores) lineas.push(`<p><b>${bz.borradores}</b> por enviar · pulsa «Claude, revisa el buzón»</p>`);
+    if (bz.esperando) lineas.push(`<p class="esp">${bz.esperando} esperando a Claude…</p>`);
+    if (bz.ultima) lineas.push(`<p><b>Jefe IA:</b> ${esc(String(bz.ultima.respuesta || '').slice(0, 110))}</p>`);
+    if (!lineas.length) lineas.push('<p>Déjale tus encargos al Jefe IA aquí.</p>');
+    $('#o3Feed').innerHTML = `<div class="o3-vt"><span>BUZÓN DEL JEFE IA</span><span>_ □ ×</span></div>
+      <div class="o3-vc">${lineas.join('')}</div>
+      <div class="o3-vi">Escribe al Jefe IA… <span>➤</span></div>`;
   }
 
   function etiqueta(capa, html, clase) {

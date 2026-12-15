@@ -361,3 +361,89 @@ function usoMes_() {
 function parsear_(s, def) {
   try { return s ? JSON.parse(s) : def; } catch (e) { return def; }
 }
+
+/* ---------- Buzón del Jefe IA (sin costo de API) ---------- */
+// El director escribe varios mensajes (borrador). Con «Claude, revisa el buzón» pasan a enviado con un mismo lote y se
+// abre Claude; el Jefe IA (skill jefe-marketing-ia) los lee con el conector de Sheets, reparte encargos y escribe la
+// respuesta en la misma fila (estado = respondido). Las filas nunca se borran: un borrador quitado queda «eliminado».
+
+const ESTADOS_BUZON = ['borrador', 'enviado', 'respondido'];
+
+function buzonDe_(u) {
+  return leerTabla_('Buzon_jefe').filter(x => x.usuario_id === u.id && ESTADOS_BUZON.indexOf(x.estado) >= 0);
+}
+
+function buzonCliente_(u) {
+  const filas = buzonDe_(u);
+  return {
+    mensajes: filas.slice(-40).map(x => ({ id: x.id, fecha: x.fecha, texto: x.texto, estado: x.estado, enviado: x.enviado,
+      respuesta: x.respuesta, respondido: x.respondido })),
+    borradores: filas.filter(x => x.estado === 'borrador').length,
+    esperando: filas.filter(x => x.estado === 'enviado').length
+  };
+}
+
+function getBuzonJefe(token) {
+  const u = sesion_(token);
+  exigirOficina_(u);
+  return buzonCliente_(u);
+}
+
+function escribirBuzonJefe(token, texto) {
+  const u = sesion_(token);
+  exigirOficina_(u);
+  texto = texto_(texto, 4000);
+  if (!texto) throw new Error('Escribe el mensaje.');
+  conLock_(() => {
+    agregarFila_('Buzon_jefe', { id: uuid_(), fecha: ahora_(), usuario_id: u.id, texto: texto, estado: 'borrador',
+      enviado: '', lote: '', respuesta: '', respondido: '', avisado: '' });
+    log_(u.id, 'buzon_escribir', '', texto.slice(0, 200));
+  });
+  return buzonCliente_(u);
+}
+
+function quitarBuzonJefe(token, id) {
+  const u = sesion_(token);
+  exigirOficina_(u);
+  conLock_(() => {
+    const f = leerTabla_('Buzon_jefe').find(x => x.id === id && x.usuario_id === u.id);
+    if (!f) throw new Error('Mensaje no encontrado.');
+    if (f.estado !== 'borrador') throw new Error('Ese mensaje ya se envió a Claude.');
+    f.estado = 'eliminado';
+    escribirFila_('Buzon_jefe', f);
+    log_(u.id, 'buzon_quitar', id, '');
+  });
+  return buzonCliente_(u);
+}
+
+/** «Claude, revisa el buzón»: todos los borradores pasan a enviado con el mismo lote. */
+function enviarBuzonJefe(token) {
+  const u = sesion_(token);
+  exigirOficina_(u);
+  const r = conLock_(() => {
+    const borradores = leerTabla_('Buzon_jefe').filter(x => x.usuario_id === u.id && x.estado === 'borrador');
+    const ahora = ahora_();
+    const lote = fmt_(new Date(), 'yyyyMMdd-HHmmss');
+    borradores.forEach(f => { f.estado = 'enviado'; f.enviado = ahora; f.lote = lote; escribirFila_('Buzon_jefe', f); });
+    if (borradores.length) log_(u.id, 'buzon_enviar', lote, borradores.length + ' mensajes');
+    return { lote: borradores.length ? lote : '', cantidad: borradores.length };
+  });
+  return Object.assign(buzonCliente_(u), r);
+}
+
+/** Cada minuto: avisa en la campana cuando Claude respondió mensajes del buzón (solo lee si hay algo nuevo). */
+function avisarRespuestasBuzon_() {
+  const nuevas = leerTabla_('Buzon_jefe').filter(x => x.estado === 'respondido' && x.avisado !== 'SI');
+  if (!nuevas.length) return;
+  conLock_(() => {
+    const filas = leerTabla_('Buzon_jefe').filter(x => x.estado === 'respondido' && x.avisado !== 'SI');
+    const porUsuario = {};
+    filas.forEach(f => { (porUsuario[f.usuario_id] = porUsuario[f.usuario_id] || []).push(f); });
+    Object.keys(porUsuario).forEach(uid => {
+      const fs = porUsuario[uid];
+      notificar_([uid], 'oficina', '🧭 El Jefe IA respondió ' + (fs.length === 1 ? 'tu mensaje' : fs.length + ' mensajes') + ' del buzón',
+        fs.map(f => '• ' + String(f.texto).slice(0, 80) + '\n  → ' + String(f.respuesta || '').slice(0, 300)).join('\n'), '', '');
+    });
+    filas.forEach(f => { f.avisado = 'SI'; escribirFila_('Buzon_jefe', f); });
+  });
+}

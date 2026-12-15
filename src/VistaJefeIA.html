@@ -17,6 +17,11 @@
     el.innerHTML = '<p class="vacio">Cargando la conversación…</p>';
     const d = await api('getChatJefe');
     if (!document.body.contains(el)) return;
+    if (!d.configurado) {   // sin llave de la API: buzón para Claude (plan actual, sin costo extra)
+      const b = await api('getBuzonJefe');
+      if (document.body.contains(el)) pintarBuzonJefe(el, d, b);
+      return;
+    }
     pintarChatJefe(el, d);
   }
 
@@ -31,25 +36,87 @@
 
   const ESTADO_ENCARGO = { pendiente: 'Pendiente', en_curso: 'En curso', hecho: 'Hecho', error: 'Con error' };
 
-  /** Sin llave de la API: el Jefe conversa en Claude (plan actual) y aquí se ven los encargos que deja en la hoja. */
-  function pintarEncargosJefe(el, d) {
+  /* ----- Buzón (sin llave de la API, sin costo extra) ----- */
+  // Escribes varios mensajes; «Claude, revisa el buzón» los marca como enviados y abre Claude con el pedido listo.
+  // El Jefe IA (skill jefe-marketing-ia) los lee con el conector de Sheets y responde en la misma hoja (Buzon_jefe).
+
+  const ESTADO_BUZON = { borrador: 'Por enviar', enviado: 'Esperando a Claude', respondido: 'Respondido' };
+
+  function pedidoBuzon(lote) {
+    return 'Jefe de Marketing IA (skill jefe-marketing-ia): revisa el buzón de la oficina de MarketingVH, hoja Buzon_jefe, ' +
+      'filas con estado = enviado' + (lote ? ' (lote ' + lote + ')' : '') + '. Lee cada mensaje, reparte los encargos a los agentes ' +
+      'y escribe en cada fila la respuesta, respondido (fecha y hora de Lima) y estado = respondido.';
+  }
+
+  /** Pasa los borradores a enviado y abre Claude con el pedido escrito (también queda copiado). */
+  async function revisarBuzonJefe() {
+    const ventana = window.open('', '_blank');   // se abre antes de esperar al servidor para que el navegador no la bloquee
+    let r;
+    try { r = await api('enviarBuzonJefe'); } catch (e) { if (ventana) ventana.close(); throw e; }
+    if (!r.cantidad && !r.esperando) {
+      if (ventana) ventana.close();
+      aviso('El buzón está vacío: escribe primero tus mensajes.', 'error');
+      return r;
+    }
+    const pedido = pedidoBuzon(r.lote);
+    try { navigator.clipboard.writeText(pedido).catch(() => {}); } catch (e) { /* sin portapapeles: igual va en el enlace */ }
+    const url = 'https://claude.ai/new?q=' + encodeURIComponent(pedido);
+    if (ventana) ventana.location.href = url; else window.open(url, '_blank');
+    aviso((r.cantidad ? r.cantidad + (r.cantidad === 1 ? ' mensaje enviado' : ' mensajes enviados') : 'Mensajes ya enviados') +
+      '. Se abrió Claude con el pedido listo: pulsa Enviar allí y el Jefe IA responderá aquí.');
+    return r;
+  }
+  window.revisarBuzonJefe = revisarBuzonJefe;
+
+  function pintarBuzonJefe(el, d, b) {
+    const ms = b.mensajes || [];
     const lista = d.encargos || [];
     el.innerHTML = `
       <div class="jc">
-        <div class="jc-cab"><b>🧭 Jefe de Marketing IA</b></div>
-        <p class="jc-aviso">Conversa con el Jefe en <b>Claude</b>, en tu proyecto «MARKETING VH», con tu plan actual y sin costo extra.
-          Desde ahí reparte los encargos: aparecen aquí y los agentes los ejecutan solos en un minuto.</p>
-        <div class="jc-lista">
-          ${lista.length ? lista.map(e => `<div class="jc-msg jefe">
-              <div class="jc-texto">${ICONO_AGENTE[e.agente_id] || '🤖'} <b>${esc(e.instruccion)}</b></div>
-              <small>${esc(ESTADO_ENCARGO[e.estado] || e.estado)} · ${esc(fmtHoraCorta(e.fecha))}${e.resultado ? ' · ' + esc(e.resultado) : ''}</small>
-            </div>`).join('') : '<p class="vacio">Todavía no hay encargos.</p>'}
+        <div class="jc-cab"><b>🧭 Buzón del Jefe de Marketing IA</b></div>
+        <p class="jc-aviso">Escribe aquí todos tus encargos. Cuando termines, pulsa <b>📨 Claude, revisa el buzón</b>: se abre Claude con el
+          pedido listo, el Jefe IA lee el buzón, te responde aquí y reparte el trabajo a los agentes. Sin costo extra.</p>
+        <div class="jc-lista" id="jcLista">
+          ${ms.length ? ms.map(m => `
+            <div class="jc-msg yo"><div class="jc-texto">${esc(m.texto)}</div>
+              <small><span class="bz-${esc(m.estado)}">${esc(ESTADO_BUZON[m.estado] || m.estado)}</span> · ${esc(fmtHoraCorta(m.fecha))}
+              ${m.estado === 'borrador' ? ` · <a href="#" data-quitar="${esc(m.id)}">Quitar</a>` : ''}</small></div>
+            ${m.respuesta ? `<div class="jc-msg jefe"><div class="jc-texto">${esc(m.respuesta)}</div><small>🧭 Jefe IA · ${esc(fmtHoraCorta(m.respondido))}</small></div>` : ''}`).join('')
+            : '<p class="jc-vacio">El buzón está vacío. Escribe tu primer mensaje abajo.</p>'}
+          ${lista.length ? `<details class="jc-enc"><summary>Últimos encargos a los agentes (${lista.length})</summary>
+            ${lista.map(e => `<div class="jc-msg jefe"><div class="jc-texto">${ICONO_AGENTE[e.agente_id] || '🤖'} <b>${esc(e.instruccion)}</b></div>
+              <small>${esc(ESTADO_ENCARGO[e.estado] || e.estado)} · ${esc(fmtHoraCorta(e.fecha))}${e.resultado ? ' · ' + esc(e.resultado) : ''}</small></div>`).join('')}
+          </details>` : ''}
         </div>
+        <form class="jc-form" id="jcForm">
+          <textarea id="jcTexto" rows="2" placeholder="Escribe un mensaje o encargo para el Jefe IA… (Enter para agregar)"></textarea>
+          <button class="btn">Agregar</button>
+        </form>
+        <button class="btn primario" id="jcRevisar" ${b.borradores || b.esperando ? '' : 'disabled'}>📨 Claude, revisa el buzón${b.borradores ? ' (' + b.borradores + ' por enviar)' : b.esperando ? ' (abrir Claude otra vez)' : ''}</button>
       </div>`;
+    const lst = el.querySelector('#jcLista');
+    lst.scrollTop = lst.scrollHeight;
+    const caja = el.querySelector('#jcTexto');
+    const agregar = async () => {
+      const texto = caja.value.trim();
+      if (!texto) return;
+      const nb = await api('escribirBuzonJefe', texto);
+      if (window.alCambiarBuzon) window.alCambiarBuzon(nb);
+      if (document.body.contains(el)) { pintarBuzonJefe(el, d, nb); el.querySelector('#jcTexto').focus(); }
+    };
+    el.querySelector('#jcForm').onsubmit = ev => { ev.preventDefault(); agregar(); };
+    caja.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); agregar(); } };
+    el.querySelectorAll('[data-quitar]').forEach(a => {
+      a.onclick = async ev => { ev.preventDefault(); const nb = await api('quitarBuzonJefe', a.dataset.quitar); if (window.alCambiarBuzon) window.alCambiarBuzon(nb); if (document.body.contains(el)) pintarBuzonJefe(el, d, nb); };
+    });
+    el.querySelector('#jcRevisar').onclick = async () => {
+      const nb = await revisarBuzonJefe();
+      if (nb && document.body.contains(el)) pintarBuzonJefe(el, d, nb);
+      if (window.alCambiarBuzon) window.alCambiarBuzon(nb);
+    };
   }
 
   function pintarChatJefe(el, d) {
-    if (!d.configurado) return pintarEncargosJefe(el, d);
     const uso = d.uso || { gastado: 0, tope: 0 };
     el.innerHTML = `
       <div class="jc">

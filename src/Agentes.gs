@@ -285,6 +285,8 @@ function datosOficina_(u) {
       hecha: PropertiesService.getScriptProperties().getProperty('AUTO_' + p[0]) === hoy })),
     resumenHoy: leerTabla_('Auditoria_resumen').filter(r => r.fecha === hoy && (r.auditoria === 'historias' && r.red === 'Instagram'))
       .map(r => ({ marca: r.marca, cantidad: Number(r.cantidad) || 0, meta: r.meta, estado: r.estado })),
-    tiposHallazgo: TIPOS_HALLAZGO
+    tiposHallazgo: TIPOS_HALLAZGO,
+    buzon: (b => ({ borradores: b.borradores, esperando: b.esperando,
+      ultima: b.mensajes.filter(m => m.estado === 'respondido').slice(-1).map(m => ({ texto: m.texto, respuesta: m.respuesta, respondido: m.respondido }))[0] || null }))(buzonCliente_(u))
   };
 }
