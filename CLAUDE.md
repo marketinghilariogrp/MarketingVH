@@ -95,7 +95,8 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
   respuesta, respondido y estado = respondido en la misma fila. avisarRespuestasBuzon_ (cada minuto) avisa en la campana (avisado = SI).
   No hay respuesta automática: Claude solo lee el buzón cuando el director envía el pedido en Claude.
 - Oficina en vivo, modos: «Todos a trabajar» (nadie deja el escritorio, sin pausa automática) y «Relax» (localStorage
-  vh_oficina_ambiente). Etiquetas cortas: iniciales + color de estado + ícono de actividad; clic = ficha completa.
+  vh_oficina_ambiente). Etiquetas cortas: iniciales solo para los agentes IA (el Jefe IA
+  con nombre completo; las personas con su primer nombre) + color de estado + ícono de actividad; clic = ficha completa.
 - Exportar publicaciones (exportarPublicaciones_ en Auditoria.gs): encargo auditor / exportar_publicaciones, marca y «desde AAAA-MM-DD»
   en instruccion; escribe en la hoja Exportaciones (IG por API o Business Discovery, FB por API; historias no). marcarLectura_ deja
   ultima_lectura en Redes_cuentas tanto en historias como en publicaciones.

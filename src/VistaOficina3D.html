@@ -703,9 +703,14 @@
     if (jefeD) crear(Object.assign({}, jefeD, { tipo: 'agente' }), { agente: true, casa: P.escJefe, rol: 'jefe' });
     equipoD.forEach((p, i) => { if (p !== jugadorInfo) crear(Object.assign({}, p, { tipo: 'persona' }), { casa: P.escritorios.equipo[i].lugar }); else jugadorInfo.casa = P.escritorios.equipo[i].lugar; });
     agentesD.forEach((a, i) => crear(Object.assign({}, a, { tipo: 'agente' }), { agente: true, casa: P.escritorios.agentes[i].lugar }));
-    // iniciales (si dos coinciden, se usan las tres primeras letras del nombre)
-    pjs.forEach(c => { c.ini = iniciales(c.info.nombre || c.info.id); });
-    pjs.forEach(c => { if (pjs.some(o => o !== c && o.ini === c.ini)) c.ini = String(c.info.nombre || '').split(' ').filter(w => STOP.indexOf(w.toLowerCase()) < 0)[0].slice(0, 3).toUpperCase(); });
+    // Etiqueta: iniciales solo para los agentes IA (si dos coinciden, tres primeras letras); el Jefe IA con su nombre
+    // completo y las personas con su primer nombre.
+    const agentesIni = pjs.filter(c => c.esAgente && c.rol !== 'jefe');
+    pjs.forEach(c => {
+      const nombre = String(c.info.nombre || c.info.id);
+      c.ini = agentesIni.indexOf(c) >= 0 ? iniciales(nombre) : c.rol === 'jefe' ? nombre.toUpperCase() : nombre.split(' ')[0].toUpperCase();
+    });
+    agentesIni.forEach(c => { if (agentesIni.some(o => o !== c && o.ini === c.ini)) c.ini = String(c.info.nombre || '').split(' ').filter(w => STOP.indexOf(w.toLowerCase()) < 0)[0].slice(0, 3).toUpperCase(); });
     // pantallas que muestran código moviéndose cuando su dueño trabaja
     pjs.forEach(c => { const e = [...P.escritorios.equipo, ...P.escritorios.agentes].find(x => x.lugar === c.casa); c.pantallas = e ? e.pantallas : []; });
 
@@ -980,7 +985,7 @@
       let ico = '';
       if (!c.jugador && a && ICONO_ACT[a.tipo] && (a.fase === 'hacer' || a.tipo === 'pausa' && O3.grupal)) ico = ICONO_ACT[a.tipo];
       if (c.jugador && c.anim === 'estirar') ico = ICONO_ACT.pausa;
-      const ini = c.jugador ? 'TÚ' : c.ini;
+      const ini = c.jugador ? 'TÚ · ' + String(c.info.nombre || '').split(' ')[0].toUpperCase() : c.ini;
       return `<span class="n${c.jugador ? '' : ' ' + est[1]}${alerta ? ' alerta' : ''}">${c.jugador ? '' : '<i></i>'}${ico ? ico + ' ' : ''}${esc(ini)}${alerta ? ' !' : ''}</span>`;
     };
     const proyectar = (el, pos, w, h) => {
