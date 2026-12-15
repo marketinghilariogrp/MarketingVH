@@ -59,3 +59,5 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - OJO HtmlService: al servir la página altera algunos regex como `/\//g` dentro de template literals (rompió todo un <script>).
   Evitarlos (usar split/join). Tras publicar, verificar la página servida: descargar /exec, decodificar userHtml y
   pasar cada <script> por `node --check`.
+- DECISIÓN DEL USUARIO (15/12/2026): en ningún informe, PDF o documento para el equipo se menciona a los agentes IA, al Jefe de
+  Marketing IA ni a Claude. Las recomendaciones van sin autoría de IA (el equipo aún no sabe que existen los agentes).
