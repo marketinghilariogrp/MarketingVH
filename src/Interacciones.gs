@@ -26,24 +26,32 @@ function diaLimaMeta_(s) {
 function contarConversaciones_(pageId, plataforma, fecha, idsPropios) {
   const tk = tokenPagina_(pageId);
   if (!tk) throw new Error('Sin token de la página (ejecuta conectarMeta).');
-  const convs = metaTodos_(pageId + '/conversations', {
-    platform: plataforma, fields: 'id,updated_time,messages.limit(50){created_time,from}', limit: 50
-  }, tk, 300);
-  let conversaciones = 0, mensajes = 0;
-  convs.forEach(c => {
-    if (diaLimaMeta_(c.updated_time) < fecha) return;
-    const delDia = ((c.messages || {}).data || []).filter(m => diaLimaMeta_(m.created_time) === fecha &&
-      m.from && idsPropios.indexOf(String(m.from.id)) < 0);
-    if (delDia.length) { conversaciones++; mensajes += delDia.length; }
-  });
+  // Vienen de la más reciente a la más antigua: se deja de paginar al llegar a conversaciones anteriores al día.
+  let conversaciones = 0, mensajes = 0, paginas = 0;
+  let j = metaGet_(pageId + '/conversations', {
+    platform: plataforma, fields: 'updated_time,messages.limit(10){created_time,from}', limit: 10
+  }, tk);
+  while (j) {
+    let antiguas = false;
+    (j.data || []).forEach(c => {
+      if (diaLimaMeta_(c.updated_time) < fecha) { antiguas = true; return; }
+      const delDia = ((c.messages || {}).data || []).filter(m => diaLimaMeta_(m.created_time) === fecha &&
+        m.from && idsPropios.indexOf(String(m.from.id)) < 0);
+      if (delDia.length) { conversaciones++; mensajes += delDia.length; }
+    });
+    paginas++;
+    if (antiguas || paginas >= 15 || !(j.paging && j.paging.next)) break;
+    j = JSON.parse(UrlFetchApp.fetch(j.paging.next, { muteHttpExceptions: true }).getContentText() || '{}');
+    if (j.error) break;
+  }
   return { conversaciones: conversaciones, mensajes: mensajes };
 }
 
 /** Comentarios de terceros escritos ese día en las últimas publicaciones de Instagram, y cuántos no tienen respuesta de la marca. */
 function contarComentariosIG_(igId, fecha) {
   const media = metaTodos_(igId + '/media', {
-    fields: 'id,comments_count,comments.limit(100){timestamp,from,username,replies.limit(20){from,username}}', limit: 30
-  }, null, 30);
+    fields: 'id,comments_count,comments.limit(50){timestamp,from,replies.limit(10){from}}', limit: 15
+  }, null, 15);
   let total = 0, sinRespuesta = 0;
   media.forEach(m => ((m.comments || {}).data || []).forEach(c => {
     const autor = c.from ? String(c.from.id) : '';
@@ -60,8 +68,8 @@ function contarComentariosFB_(pageId, fecha) {
   const tk = tokenPagina_(pageId);
   if (!tk) throw new Error('Sin token de la página (ejecuta conectarMeta).');
   const posts = metaTodos_(pageId + '/published_posts', {
-    fields: 'id,comments.filter(stream).limit(100){created_time,from,comments.limit(20){from}}', limit: 30
-  }, tk, 30);
+    fields: 'id,comments.filter(stream).limit(50){created_time,from,comments.limit(10){from}}', limit: 15
+  }, tk, 15);
   let total = 0, sinRespuesta = 0;
   posts.forEach(p => ((p.comments || {}).data || []).forEach(c => {
     if (diaLimaMeta_(c.created_time) !== fecha) return;
