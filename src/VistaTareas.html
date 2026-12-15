@@ -1,7 +1,10 @@
 <script>
   /* ---------- Producción: tablero de tareas ---------- */
 
-  const COLUMNAS = [['pendiente', 'Pendiente'], ['en_progreso', 'En progreso'], ['pausada', 'En pausa'], ['revision', 'En revisión'], ['aprobada', 'Aprobada']];
+  const COLUMNAS = [['pendiente', 'Pendiente'], ['en_progreso', 'En progreso'], ['pausada', 'En pausa'], ['correcciones', 'Correcciones'],
+    ['revision', 'Esperando aprobación'], ['aprobada', 'Aprobada'], ['programada', 'Programada'], ['publicada', 'Publicada']];
+  const APROBADAS_UI = ['aprobada', 'programada', 'publicada'];
+  const nombreAgente = id => ((S.cfg.agentes || []).find(a => a[0] === id) || [])[1] || '';
 
   /** 135 → «2 h 15 min» */
   const fmtMinutos = m => (m < 60 ? Math.round(m) + ' min' : Math.floor(m / 60) + ' h' + (Math.round(m % 60) ? ' ' + Math.round(m % 60) + ' min' : ''));
@@ -10,7 +13,7 @@
   const PESO_PRIO = { alta: 0, media: 1, baja: 2 };
   const ordenTareas = (a, b) => (PESO_PRIO[a.prioridad] ?? 3) - (PESO_PRIO[b.prioridad] ?? 3) ||
     String(a.vence || '9999').localeCompare(String(b.vence || '9999'));
-  const estaVencida = t => t.vence && t.vence < S.hoy && !['aprobada', 'cancelada'].includes(t.estado);
+  const estaVencida = t => t.vence && t.vence < S.hoy && !APROBADAS_UI.concat('cancelada').includes(t.estado);
 
   function tarjeta(t) {
     const vencida = estaVencida(t);
@@ -27,7 +30,8 @@
         ${t.tiempos && t.tiempos.inicio ? `<p class="tiempos">⏱ Inició ${fmtMomento(t.tiempos.inicio)} · trabajo ${fmtMinutos(t.tiempos.efectivo)}${t.tiempos.pausas ? ` · pausa ${fmtMinutos(t.tiempos.pausado)} (${t.tiempos.pausas})` : ''}${t.tiempos.entrega ? ` · entregó ${fmtMomento(t.tiempos.entrega)}` : ''}</p>` : ''}
         ${t.guardando ? '<p class="persona">Guardando…</p>' : ''}
         ${esGestor() ? `<p class="persona"><span class="avatar">${iniciales(t.responsable)}</span>${esc(t.responsable)}</p>` : ''}
-        ${t.estado === 'aprobada' && t.completada ? `<p class="persona">Aprobada el ${fmtFecha(t.completada)}</p>` : ''}
+        ${S.cfg.oficina && t.agente_id && nombreAgente(t.agente_id) ? `<p class="persona">🤖 Apoyo IA: ${esc(nombreAgente(t.agente_id))}</p>` : ''}
+        ${APROBADAS_UI.includes(t.estado) && t.completada ? `<p class="persona">Aprobada el ${fmtFecha(t.completada)}</p>` : ''}
         <div class="acciones">
           ${t.acciones.map(a => `<button class="btn mini${a.a === 'aprobada' ? ' ok' : ''}${a.a === 'cancelada' ? ' peligro' : ''}" data-id="${esc(t.id)}" data-accion="${esc(a.a)}">${esc(a.etiqueta)}</button>`).join('')}
           ${t.editable ? `<button class="btn mini fantasma" data-id="${esc(t.id)}" data-accion="editar">Editar</button>` : ''}
@@ -53,7 +57,8 @@
     let tareas = S.tareas;
     if (S.filtro) tareas = tareas.filter(t => t.usuario_id === S.filtro);
     if (S.filtroMarca) tareas = tareas.filter(t => t.marca === S.filtroMarca);
-    const cols = COLUMNAS.slice();
+    const cols = COLUMNAS.filter(c => S.cfg.estadosOficina || !['correcciones', 'programada', 'publicada'].includes(c[0]))
+      .map(c => (c[0] === 'revision' && !S.cfg.estadosOficina ? ['revision', 'En revisión'] : c));
     if (S.verCanceladas) cols.push(['cancelada', 'Canceladas']);
 
     $('#vista').innerHTML = `
@@ -163,8 +168,8 @@
     let h;
     try { h = await api('getHistorialTarea', id); } catch (e) { return aviso(e.message, 'error'); }
     const ACCION = { pendiente: 'Creada / volvió a pendiente', en_progreso: 'En progreso', pausada: 'Pausó', revision: 'Envió a revisión',
-      aprobada: 'Aprobada', cancelada: 'Cancelada' };
-    const accion = a => (a.hasta === 'en_progreso' ? (a.desde === 'pausada' ? 'Reanudó' : a.desde === 'revision' ? 'Devuelta para corregir' : 'Empezó')
+      aprobada: 'Aprobada', cancelada: 'Cancelada', correcciones: 'Devuelta para corregir', programada: 'Programada', publicada: 'Publicada' };
+    const accion = a => (a.hasta === 'en_progreso' ? (a.desde === 'pausada' ? 'Reanudó' : a.desde === 'revision' ? 'Devuelta para corregir' : a.desde === 'correcciones' ? 'Empezó correcciones' : 'Empezó')
       : a.hasta === 'pendiente' && !a.desde ? 'Creada' : ACCION[a.hasta] || a.hasta);
     const t = h.tiempos;
     modal(`Historial · ${h.titulo}`, `
@@ -200,7 +205,10 @@
         <label>Responsable<select name="usuario_id" required>${opcionesPersonas(x.usuario_id, 'Elegir…')}</select></label>
         <label>Prioridad<select name="prioridad">${opciones(Object.entries(PRIO_TXT), x.prioridad)}</select></label>
       </div>
-      <label>Fecha de entrega<input type="date" name="vence" required value="${esc(x.vence)}"></label>`,
+      <div class="dos">
+        <label>Fecha de entrega<input type="date" name="vence" required value="${esc(x.vence)}"></label>
+        ${(S.cfg.agentes || []).length ? `<label>Apoyo de un agente de IA<select name="agente_id">${opciones(S.cfg.agentes, x.agente_id || '', 'Ninguno')}</select></label>` : ''}
+      </div>`,
       async d => {
         if (t) d.id = t.id;
         reemplazarTarea(await api(t ? 'editarTarea' : 'crearTarea', d));
@@ -212,7 +220,8 @@
   /* ---------- Solicitudes internas ---------- */
 
   const ESTADO_SOL = { nueva: 'Nueva', asignada: 'Asignada', rechazada: 'Rechazada' };
-  const ESTADO_TAREA = { pendiente: 'Pendiente', en_progreso: 'En progreso', pausada: 'En pausa', revision: 'En revisión', aprobada: 'Aprobada', cancelada: 'Cancelada' };
+  const ESTADO_TAREA = { pendiente: 'Pendiente', en_progreso: 'En progreso', pausada: 'En pausa', correcciones: 'Correcciones', revision: 'En revisión',
+    aprobada: 'Aprobada', programada: 'Programada', publicada: 'Publicada', cancelada: 'Cancelada' };
 
   VISTAS.solicitudes = {
     titulo: 'Solicitudes internas',
@@ -295,8 +304,8 @@
       const filas = S.usuarios.filter(u => u.rol !== 'admin').map(u => {
         const ts = S.tareas.filter(t => t.usuario_id === u.id);
         const n = e => ts.filter(t => t.estado === e).length;
-        const abiertas = n('pendiente') + n('en_progreso') + n('pausada') + n('revision');
-        return { u, p: n('pendiente'), e: n('en_progreso'), pa: n('pausada'), r: n('revision'), a: n('aprobada'), v: ts.filter(estaVencida).length, abiertas };
+        const abiertas = n('pendiente') + n('en_progreso') + n('pausada') + n('correcciones') + n('revision');
+        return { u, p: n('pendiente'), e: n('en_progreso') + n('correcciones'), pa: n('pausada'), r: n('revision'), a: n('aprobada') + n('programada') + n('publicada'), v: ts.filter(estaVencida).length, abiertas };
       });
       $('#vista').innerHTML = `
         <p class="sub">Tareas por integrante. Haz clic en una fila para ver su tablero.</p>

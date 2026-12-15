@@ -45,7 +45,30 @@ const CONFIG_INICIAL = [
   ['excluidos_pendientes', 'Jefferson', 'Coordinadores cuya lista de pendientes no aparece (Jefferson usa la cuenta de administrador)'],
   ['calendarios_externos', 'VITMER HILARIO,eventosnexovhgrp@gmail.com',
     'Otros calendarios de Google (de la cuenta de marketing) que se ven en Calendario, por nombre o ID'],
-  ['notif_correo', 'SI', 'SI = cada notificación de la plataforma también llega por correo (desde la cuenta dueña del sistema)']
+  ['notif_correo', 'SI', 'SI = cada notificación de la plataforma también llega por correo (desde la cuenta dueña del sistema)'],
+  // Oficina de marketing inteligente (Auditoria.gs, Agentes.gs, Aprobaciones.gs, Integraciones.gs)
+  ['oficina_solo_admin', 'SI', 'SI = la oficina de marketing (pantallas, alertas, reportes y estados nuevos de tareas) solo la ve el administrador'],
+  ['oficina_activa', 'SI', 'SI = corren las auditorías, el análisis, la planificación y el reporte ejecutivo a su hora'],
+  ['hora_foto_parrilla', '08:00', 'Hora en que se guarda la foto de la parrilla del día (HH:mm, hora de Lima)'],
+  ['hora_planificacion', '09:00', 'Hora del plan del día (agente Planificador)'],
+  ['hora_auditoria_historias', '14:00', 'Hora de la auditoría de historias'],
+  ['hora_analisis', '16:00', 'Hora del análisis de métricas (agente Analista)'],
+  ['hora_auditoria_publicaciones', '18:00', 'Hora de la auditoría de publicaciones'],
+  ['hora_reporte_ejecutivo', '18:15', 'Hora del reporte ejecutivo'],
+  ['meta_historias', '3', 'Historias mínimas por marca al día (se mide en Instagram)'],
+  ['ventana_historias', '09:00-12:00', 'Horario en que deben subirse las historias; lo de después se marca «fuera de horario»'],
+  ['dias_promo_evento', '5', 'Días antes de un evento desde los que se exigen historias de promoción'],
+  ['comparar_parrilla', 'NO', 'SI = la auditoría de publicaciones compara con la parrilla (cuando las CM usen la plantilla de MarketingVH)'],
+  ['responsables_redes', 'Gabriela,Deysi', 'Community managers que reciben las alertas de la auditoría (todas las marcas)'],
+  ['meta_api_version', 'v27.0', 'Versión de la API de Meta'],
+  ['telegram_chat_id', '', 'Chat de Telegram que recibe las alertas urgentes y el reporte (lo llena configurarTelegram)'],
+  ['carpeta_whatsapp', '', 'Carpeta de Drive donde el equipo deja las exportaciones de chat de WhatsApp para el resumen'],
+  ['oficina_correo', 'NO', 'SI = los avisos y el reporte de la oficina IA (auditorías) también llegan por correo; NO = solo en la campana de MarketingVH'],
+  ['ia_modelo', 'claude-opus-5-5', 'Modelo de Claude del chat con el Jefe de Marketing IA'],
+  ['ia_esfuerzo', 'low', 'Esfuerzo de Claude en el chat (low, medium, high): más alto = respuestas más pensadas y más caras'],
+  ['ia_tope_mensual_usd', '10', 'Tope de gasto mensual en dólares del chat con el Jefe IA (al llegar, el chat se pausa hasta el mes siguiente)'],
+  ['ia_precio_entrada', '4', 'Precio en dólares por millón de tokens de entrada del modelo (para estimar el gasto)'],
+  ['ia_precio_salida', '20', 'Precio en dólares por millón de tokens de salida del modelo (para estimar el gasto)']
 ];
 
 // Equipo actual (octubre 2026). La migración 2 lo deja así y desactiva a quienes ya no están.
@@ -120,6 +143,12 @@ function setup() {
     });
     invalidar_('config');
     props.setProperty('MIGRACION', '4');
+  }
+  if (Number(props.getProperty('MIGRACION') || 0) < 5) {
+    // Oficina de marketing inteligente: los 7 agentes.
+    conLock_(() => sembrarAgentes_());
+    props.setProperty('MIGRACION', '5');
+    console.log('Migración 5 aplicada: agentes de la oficina de marketing.');
   }
 
   console.log('Archivo de datos: ' + ss.getUrl());

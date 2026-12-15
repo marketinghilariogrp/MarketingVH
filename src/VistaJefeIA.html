@@ -1,0 +1,98 @@
+<script>
+  /* ---------- Chat con el Jefe de Marketing IA (JefeIA.gs) ---------- */
+  // Se usa como pantalla propia (Oficina IA → Chat con el Jefe IA) y como panel dentro de la Oficina 3D.
+
+  const SUGERENCIAS_JEFE = ['¿Cómo vamos hoy con las historias?', 'Pide al creativo 3 ideas de reels para Nexo',
+    'Que el auditor revise las historias ahora', '¿Quién del equipo tiene tareas vencidas?'];
+
+  VISTAS.jefeia = {
+    titulo: 'Chat con el Jefe IA',
+    async pintar() {
+      $('#vista').innerHTML = '<div class="jc-pantalla" id="jcPantalla"></div>';
+      await montarChatJefe($('#jcPantalla'));
+    }
+  };
+
+  async function montarChatJefe(el) {
+    el.innerHTML = '<p class="vacio">Cargando la conversación…</p>';
+    const d = await api('getChatJefe');
+    if (!document.body.contains(el)) return;
+    pintarChatJefe(el, d);
+  }
+
+  function burbujaJefe(m) {
+    const acciones = (m.acciones || []).length
+      ? `<ul class="jc-acciones">${m.acciones.map(a => `<li>${ICONO_AGENTE[a.agente] || '🤖'} ${esc(a.texto)}</li>`).join('')}</ul>` : '';
+    return `<div class="jc-msg ${m.rol === 'jefe' ? 'jefe' : 'yo'}">
+      <div class="jc-texto">${esc(m.texto)}</div>${acciones}
+      <small>${m.rol === 'jefe' ? '🧭 Jefe IA · ' : ''}${esc(fmtHoraCorta(m.fecha))}</small>
+    </div>`;
+  }
+
+  const ESTADO_ENCARGO = { pendiente: 'Pendiente', en_curso: 'En curso', hecho: 'Hecho', error: 'Con error' };
+
+  /** Sin llave de la API: el Jefe conversa en Claude (plan actual) y aquí se ven los encargos que deja en la hoja. */
+  function pintarEncargosJefe(el, d) {
+    const lista = d.encargos || [];
+    el.innerHTML = `
+      <div class="jc">
+        <div class="jc-cab"><b>🧭 Jefe de Marketing IA</b></div>
+        <p class="jc-aviso">Conversa con el Jefe en <b>Claude</b>, en tu proyecto «MARKETING VH», con tu plan actual y sin costo extra.
+          Desde ahí reparte los encargos: aparecen aquí y los agentes los ejecutan solos en un minuto.</p>
+        <div class="jc-lista">
+          ${lista.length ? lista.map(e => `<div class="jc-msg jefe">
+              <div class="jc-texto">${ICONO_AGENTE[e.agente_id] || '🤖'} <b>${esc(e.instruccion)}</b></div>
+              <small>${esc(ESTADO_ENCARGO[e.estado] || e.estado)} · ${esc(fmtHoraCorta(e.fecha))}${e.resultado ? ' · ' + esc(e.resultado) : ''}</small>
+            </div>`).join('') : '<p class="vacio">Todavía no hay encargos.</p>'}
+        </div>
+      </div>`;
+  }
+
+  function pintarChatJefe(el, d) {
+    if (!d.configurado) return pintarEncargosJefe(el, d);
+    const uso = d.uso || { gastado: 0, tope: 0 };
+    el.innerHTML = `
+      <div class="jc">
+        <div class="jc-cab">
+          <b>🧭 Jefe de Marketing IA</b>
+          <small class="sub">Gasto de ${esc(uso.mes || '')}: $${Number(uso.gastado || 0).toFixed(2)}${uso.tope ? ' de $' + Number(uso.tope).toFixed(2) : ''}</small>
+        </div>
+        <div class="jc-lista" id="jcLista">
+          ${d.mensajes.length ? d.mensajes.map(burbujaJefe).join('') : `<div class="jc-vacio">
+            <p>Pídeme lo que necesites. Reviso los datos de MarketingVH y reparto el trabajo entre los agentes según su función.
+            Nada se publica ni se envía fuera sin tu aprobación.</p>
+            <div class="jc-sug">${SUGERENCIAS_JEFE.map(s => `<button class="btn mini fantasma" data-sug="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>`}
+        </div>
+        <form class="jc-form" id="jcForm">
+          <textarea id="jcTexto" rows="2" placeholder="Escribe al Jefe de Marketing IA…" ${d.configurado ? '' : 'disabled'}></textarea>
+          <button class="btn primario" ${d.configurado ? '' : 'disabled'}>Enviar</button>
+        </form>
+      </div>`;
+    const lista = el.querySelector('#jcLista');
+    lista.scrollTop = lista.scrollHeight;
+    const caja = el.querySelector('#jcTexto');
+    const enviar = async texto => {
+      texto = String(texto || '').trim();
+      if (!texto || el.dataset.enviando) return;
+      el.dataset.enviando = '1';
+      lista.querySelector('.jc-vacio')?.remove();
+      lista.insertAdjacentHTML('beforeend', burbujaJefe({ rol: 'usuario', texto: texto, fecha: '' }) +
+        '<div class="jc-msg jefe jc-pensando" id="jcPensando"><div class="jc-texto">Pensando y revisando con los agentes…</div></div>');
+      lista.scrollTop = lista.scrollHeight;
+      caja.value = '';
+      try {
+        const nuevo = await api('enviarChatJefe', texto);
+        delete el.dataset.enviando;
+        if (document.body.contains(el)) pintarChatJefe(el, nuevo);
+      } catch (e) {
+        delete el.dataset.enviando;
+        el.querySelector('#jcPensando')?.remove();
+        caja.value = texto;
+        aviso(e.message, 'error');
+      }
+    };
+    el.querySelector('#jcForm').onsubmit = ev => { ev.preventDefault(); enviar(caja.value); };
+    caja.onkeydown = ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); enviar(caja.value); } };
+    el.querySelectorAll('[data-sug]').forEach(b => { b.onclick = () => enviar(b.dataset.sug); });
+  }
+</script>

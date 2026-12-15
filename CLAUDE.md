@@ -23,7 +23,7 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - NO se conecta la API de Meta Ads (decisión del usuario). La pauta se lee de sus Google Sheets (Fuentes_pauta),
   reconociendo columnas por encabezado (`COLUMNAS_PAUTA` en Pauta.gs).
 - Equipo actual (oct 2026): Rodrigo, Jefferson (coord.), Gabriela (coord.), Blue, Antony, Renzo y Abigail (practicantes),
-  Chris, Cesi, Deysi (CM y coordinadora, desde 29/10/2026). Fran, Jorge, Challs y Henz ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
+  Chris, Deysi (CM y coordinadora, desde 29/10/2026). Fran, Jorge, Challs, Henz y Cesi (desde 14/12/2026, activo = NO) ya no están. Marcas: Nexo, Academia VH Business, Vyc, Pagape, Marca Personal, EDE.
 - Monedas de pauta: solo Nexo pauta en soles (PEN); el resto en dólares (USD). La cuenta «CA-Huacachina del Norte»
   es de Nexo. NUNCA convertir entre monedas (decisión del usuario): cada monto lleva el símbolo de su cuenta (S/ o $)
   y los totales que mezclan monedas se muestran por separado (`totales_().monedas`, `montoTexto_`).
@@ -58,3 +58,34 @@ está en `Sistema-gestion-equipo.pdf` (Descargas del usuario); el README resume 
 - OJO HtmlService: al servir la página altera algunos regex como `/\//g` dentro de template literals (rompió todo un <script>).
   Evitarlos (usar split/join). Tras publicar, verificar la página servida: descargar /exec, decodificar userHtml y
   pasar cada <script> por `node --check`.
+- Oficina de marketing inteligente (dic 2026): Meta.gs (Graph API solo lectura; llaves META_APP_ID/META_APP_SECRET/META_TOKEN en
+  Propiedades del script, conectarMeta() desde el editor), Auditoria.gs (programador a hora exacta dentro de revisarRecordatorios:
+  8:00 foto parrilla, 9:00 plan, 14:00 historias, 16:00 análisis, 18:00 publicaciones, 18:15 reporte; >3 h tarde no corre;
+  registro en Automatizaciones), Agentes.gs (7 agentes, Hallazgos, chat central en Agentes_actividad), Aprobaciones.gs
+  (campaña/presupuesto/estrategia/comercial solo admin; aprobar no ejecuta nada), Integraciones.gs (Telegram, TikTok Display API
+  con retorno OAuth en doGet, YouTube por RSS), VistaOficina.html (Oficina virtual, Auditoría de redes, Aprobaciones).
+  Historias: meta 3 solo en Instagram desde 00:00 Lima, ventana 9–12; «No verificable» ≠ «No cumplió»; promoción de evento 5 días antes.
+  Tareas: estados nuevos correcciones, programada, publicada (APROBADAS / esAprobada_ en Tareas.gs) y agente_id de apoyo IA.
+  Avisos de la oficina (tipo 'oficina': auditorías, reporte ejecutivo, plan, aprobaciones) SOLO en la campana: notificar_ los deja
+  con correo = 'omitido' y el reporte no se manda por MailApp, salvo Config.oficina_correo = SI (decisión del usuario, 14/12/2026).
+  Modo privado (Config.oficina_solo_admin = SI, por defecto): solo el admin ve la oficina y recibe sus avisos (veOficina_,
+  exigirOficina_, destinosOficina_); el tablero sigue con el flujo de siempre (transiciones_) hasta que se cambie a NO.
+- Oficina en vivo (VistaOficina3D.html, menú Oficina IA → Oficina en vivo): modo Pixel (canvas 2D desde arriba, por defecto; montarOficinaPixel)
+  y modo 3D (localStorage vh_oficina_modo); el 3D usa three.js r128 desde cdnjs. Ambos usan getOficina
+  (mismos permisos que la oficina). Ojo: Object3D.add() devuelve el PADRE; para agregar y ubicar usar pon(padre, hijo, x, y, z).
+  Áreas: Oficina de Jeff (Jefferson usa la cuenta admin; su avatar es el usuario Jefferson), oficina del Jefe IA, sala de reuniones,
+  coworking de agentes y coworking del equipo. Clic en el Jefe IA (o «Hablar con el Jefe IA») abre el chat.
+- Chat con el Jefe IA (JefeIA.gs, VistaJefeIA.html; menú Oficina IA → Chat con el Jefe IA): API de Claude por UrlFetchApp
+  (anthropic-version 2026-10-21, Config.ia_modelo = claude-opus-5-5, ia_esfuerzo = low, fallback de rechazo del servidor).
+  Llave en Propiedades del script ANTHROPIC_API_KEY (la pone el admin; nunca por chat). Herramientas: ver_oficina, ver_auditoria,
+  ver_tareas, encargar_a_agente (auditor/analista/planificador ejecutan su rutina; tendencias con búsqueda web y creativo
+  dejan Hallazgos; comunicacion queda pendiente), registrar_hallazgo, pedir_aprobacion. Nada se publica ni se envía afuera.
+  Costo estimado por respuesta en Jefe_chat.costo_usd; se corta al llegar a Config.ia_tope_mensual_usd (10 por defecto).
+  DECISIÓN DEL USUARIO (14/12/2026): no paga la API; el Jefe IA conversa en Claude (proyecto MARKETING VH, su plan actual) y
+  reparte con el conector de Sheets: filas en la hoja Encargos (agente_id, accion, instruccion, marca, estado = pendiente,
+  creado_por = Claude). procesarEncargos_ (cada minuto) ejecuta auditar_historias / auditar_publicaciones (auditor),
+  analizar_metricas (analista), planificar_dia (planificador); sin acción solo se anota. Las ideas de creativo/tendencias las
+  escribe Claude directo en Hallazgos (agente_id, tipo idea/tendencia, estado nuevo). Sin llave, la pantalla del chat muestra los encargos.
+- Exportar publicaciones (exportarPublicaciones_ en Auditoria.gs): encargo auditor / exportar_publicaciones, marca y «desde AAAA-MM-DD»
+  en instruccion; escribe en la hoja Exportaciones (IG por API o Business Discovery, FB por API; historias no). marcarLectura_ deja
+  ultima_lectura en Redes_cuentas tanto en historias como en publicaciones.

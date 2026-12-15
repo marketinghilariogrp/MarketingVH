@@ -44,7 +44,7 @@ function getInformeTareas(token, f) {
   leerTabla_('Tareas').forEach(t => {
     if (t.estado === 'eliminada' || t.estado === 'cancelada' || !t.usuario_id) return;
     if (!enRango(String(t.creada).slice(0, 10)) || !okPersona(t.usuario_id) || !okMarca(t.marca)) return;
-    if (f.soloAprobadas && t.estado !== 'aprobada') return;
+    if (f.soloAprobadas && !esAprobada_(t.estado)) return;
     const pz = f.contarPiezas === false ? { cant: 1, regla: '' } : piezasTarea_(t, estimado);
     agregar(t.usuario_id, { k: 't' + t.id, tipo: 'tarea', fecha: String(t.creada).slice(0, 10), marca: t.marca,
       titulo: String(t.titulo).replace(/\s+/g, ' ').trim(), estado: t.estado, cant: pz.cant, regla: pz.regla, nota: '' });

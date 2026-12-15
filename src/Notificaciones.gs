@@ -20,14 +20,16 @@ function notificar_(usuarioIds, tipo, titulo, detalle, enlace, clave) {
   const limite = fmt_(new Date(Date.now() - MINUTOS_AGRUPAR * 60000), 'yyyy-MM-dd HH:mm:ss');
   const existentes = clave ? leerTabla_('Notificaciones').filter(n => n.clave === clave && n.leida !== 'SI' && n.actualizada >= limite) : [];
   const nuevas = [];
+  // Avisos de la oficina IA (auditorías, reporte, plan): solo en la campana, salvo Config.oficina_correo = SI.
+  const correo = tipo === 'oficina' && config_().oficina_correo !== 'SI' ? 'omitido' : 'pendiente';
   Array.from(new Set(usuarioIds.filter(Boolean))).forEach(uid => {
     const n = existentes.find(x => x.usuario_id === uid);
     if (n) {
-      Object.assign(n, { titulo: titulo, detalle: detalle, enlace: enlace || '', actualizada: ahora, correo: 'pendiente' });
+      Object.assign(n, { titulo: titulo, detalle: detalle, enlace: enlace || '', actualizada: ahora, correo: correo });
       escribirFila_('Notificaciones', n);
     } else {
       nuevas.push({ id: uuid_(), usuario_id: uid, fecha_hora: ahora, tipo: tipo, titulo: titulo, detalle: detalle,
-        enlace: enlace || '', leida: 'NO', clave: clave || '', actualizada: ahora, correo: 'pendiente' });
+        enlace: enlace || '', leida: 'NO', clave: clave || '', actualizada: ahora, correo: correo });
     }
   });
   agregarFilas_('Notificaciones', nuevas);
@@ -145,6 +147,9 @@ function alEditarRequerimientos(e) {
 
 /** Trigger cada minuto: avisa los recordatorios que ya llegaron a su hora y envía los correos pendientes. */
 function revisarRecordatorios() {
+  // Tareas de la oficina a hora exacta (auditorías, análisis, reporte). Una falla no frena los recordatorios.
+  try { tareasProgramadas_(); } catch (e) { console.log('Tareas programadas: ' + e.message); }
+  try { procesarEncargos_(); } catch (e) { console.log('Encargos: ' + e.message); }
   const ahora = ahora_();
   const vence = a => a.recordar_en && a.recordado !== 'SI' && a.recordar_en <= ahora && a.estado === 'pendiente';
   // Corre cada minuto: solo toma el bloqueo (y frena a quien esté usando la plataforma) si hay algo que avisar.
