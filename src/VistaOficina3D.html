@@ -28,10 +28,11 @@
       const modo = localStorage.getItem('vh_oficina_modo') === '3d' ? '3d' : 'pixel';
       const [d] = await Promise.all([api('getOficina'), modo === '3d' ? cargarThree() : null]);
       if (S.vista !== 'oficina3d') return;
+      O3.orb = null;
       $('#vista').innerHTML = `
         <div class="o3-caja" id="o3">
           <div class="o3-barra">
-            <span><b>Oficina de marketing</b> · ${esc(diaSemana(d.hoy))} ${esc(fmtFecha(d.hoy))} · ${esc(d.ahora)}</span>
+            <span><b>Oficina de marketing</b> · <span id="o3Hora">${esc(diaSemana(d.hoy))} ${esc(fmtFecha(d.hoy))} · ${esc(d.ahora)}</span></span>
             <span class="o3-leyenda">${[['trabajando', 'Trabajando'], ['al_dia', 'Al día'], ['con_pendientes', 'Con pendientes'], ['en_espera', 'En espera'], ['con_error', 'Con error']]
               .map(([k, t]) => `<i style="background:#${COLOR_ESTADO[k].toString(16).padStart(6, '0')}"></i>${t}`).join('')}</span>
             <span><span class="o3-modo"><button class="btn mini ${modo === 'pixel' ? 'activo' : ''}" data-modo="pixel">Pixel</button><button class="btn mini ${modo === '3d' ? 'activo' : ''}" data-modo="3d">3D</button></span> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
@@ -432,7 +433,7 @@
     });
 
     // Cámara orbital simple (sin dependencias extra)
-    const orb = { ang: 0.12, alt: 0.98, dist: 31, objetivo: new THREE.Vector3(0, 0, 0) };
+    const orb = O3.orb || { ang: 0.12, alt: 0.98, dist: 31, objetivo: new THREE.Vector3(0, 0, 0) };
     const ubicar = () => {
       camara.position.set(orb.objetivo.x + orb.dist * Math.sin(orb.ang) * Math.cos(orb.alt), orb.objetivo.y + orb.dist * Math.sin(orb.alt),
         orb.objetivo.z + orb.dist * Math.cos(orb.ang) * Math.cos(orb.alt));
@@ -500,13 +501,38 @@
     window.addEventListener('resize', ajustar);
     document.addEventListener('fullscreenchange', ajustar);
 
-    // Se actualiza sola cada minuto mientras la vista esté abierta.
-    // Si el chat está abierto no se repinta (no se pierde lo que estás escribiendo).
-    const refrescar = () => {
-      if (S.vista !== 'oficina3d') return;
+    // Se actualiza sola cada minuto en segundo plano: si cambió algo se rearma la escena
+    // en el mismo lugar y con la misma cámara, sin pasar por «Cargando…».
+    programarRefresco(nd => {
+      if (firmaOficina(nd) === firmaOficina(d)) return;
+      O3.orb = { ang: orb.ang, alt: orb.alt, dist: orb.dist, objetivo: orb.objetivo.clone() };
+      cont.innerHTML = '';
+      montarOficina3D(nd);
+    });
+  }
+
+  /** Lo que se ve en la oficina; si no cambia, no hace falta redibujar. */
+  function firmaOficina(d) {
+    return JSON.stringify([d.agentes.map(a => [a.id, a.estado, a.proxima, a.ultima && a.ultima.titulo]),
+      d.personas.map(p => [p.id, p.nombre, p.estado, p.actual, p.vencidas])]);
+  }
+
+  /** Cada minuto pide los datos sin la barra de carga ni «Cargando…» y se los pasa a aplicar(d). */
+  function programarRefresco(aplicar) {
+    clearTimeout(O3.timer);
+    const refrescar = async () => {
+      if (S.vista !== 'oficina3d' || !$('#o3Lienzo')) return;
       const chat = $('#o3ChatPanel');
-      if (document.hidden || (chat && !chat.hidden)) { O3.timer = setTimeout(refrescar, 60000); return; }
-      repintar();
+      if (!document.hidden && !(chat && !chat.hidden)) {
+        try {
+          const d = await run('getOficina', S.token);
+          if (S.vista !== 'oficina3d' || !$('#o3Lienzo')) return;
+          const hora = $('#o3Hora');
+          if (hora) hora.textContent = diaSemana(d.hoy) + ' ' + fmtFecha(d.hoy) + ' · ' + d.ahora;
+          aplicar(d);
+        } catch (e) { /* sin conexión o sesión vencida: se reintenta en el siguiente minuto */ }
+      }
+      if (S.vista === 'oficina3d' && $('#o3Lienzo')) O3.timer = setTimeout(refrescar, 60000);
     };
     O3.timer = setTimeout(refrescar, 60000);
   }
@@ -721,12 +747,12 @@
     // Puestos
     const puestos = [];
     const sentar = (info, x, y, esRobot) => { info._fase = Math.random() * 6; puestos.push({ info, x, y, esRobot }); };
-    const agentes = d.agentes.map(a => Object.assign({}, a, { tipo: 'agente',
-      burbuja: a.estado === 'trabajando' ? 'Trabajando…' : a.ultima ? a.ultima.titulo : '' }));
+    const todos = prepararPixel(d);
+    const agentes = todos.filter(x => x.tipo === 'agente');
     const jefe = agentes.find(a => a.id === 'jefe');
     if (jefe) sentar(jefe, 24 * TP + 6, 8 * TP, true);
     agentes.filter(a => a.id !== 'jefe').forEach((a, k) => sentar(a, (6 + (k % 3) * 7.5) * TP, (19 + Math.floor(k / 3) * 7) * TP, true));
-    const personas = d.personas.map(p => Object.assign({}, p, { tipo: 'persona', burbuja: p.actual ? '▶ ' + p.actual : '' }));
+    const personas = todos.filter(x => x.tipo === 'persona');
     const jeff = personas.find(p => /^jeff/i.test(p.nombre));
     if (jeff) sentar(jeff, 9 * TP + 6, 8 * TP, false);
     personas.filter(p => p !== jeff).forEach((p, i) => sentar(p, (34 + (i % 3) * 7.5) * TP, (18.5 + Math.floor(i / 3) * 5.4) * TP, false));
@@ -840,13 +866,20 @@
     O3.ajustar = ajustar;
     window.addEventListener('resize', ajustar);
     document.addEventListener('fullscreenchange', ajustar);
-    const refrescar = () => {
-      if (S.vista !== 'oficina3d') return;
-      const chat = $('#o3ChatPanel');
-      if (document.hidden || (chat && !chat.hidden)) { O3.timer = setTimeout(refrescar, 60000); return; }
-      repintar();
-    };
-    O3.timer = setTimeout(refrescar, 60000);
+    // Cada minuto en segundo plano: actualiza estados y burbujas sin mover la cámara.
+    programarRefresco(nd => {
+      const nuevos = {};
+      prepararPixel(nd).forEach(x => { nuevos[x.tipo + ':' + x.id] = x; });
+      const mismos = puestos.length === Object.keys(nuevos).length && puestos.every(pu => nuevos[pu.info.tipo + ':' + pu.info.id]);
+      if (!mismos) { cont.innerHTML = ''; return montarOficinaPixel(nd); }
+      puestos.forEach(pu => { const fase = pu.info._fase; Object.assign(pu.info, nuevos[pu.info.tipo + ':' + pu.info.id]); pu.info._fase = fase; });
+    });
+  }
+
+  function prepararPixel(d) {
+    return d.agentes.map(a => Object.assign({}, a, { tipo: 'agente',
+      burbuja: a.estado === 'trabajando' ? 'Trabajando…' : a.ultima ? a.ultima.titulo : '' }))
+      .concat(d.personas.map(p => Object.assign({}, p, { tipo: 'persona', burbuja: p.actual ? '▶ ' + p.actual : '' })));
   }
 })();
 </script>
