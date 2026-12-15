@@ -9,13 +9,20 @@
   const URL_THREE = 'https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js';
   const URL_FUENTE = 'https://fonts.googleapis.com/css2?family=VT323&display=swap';
   const PX = 2;          // cada pixel del dibujo ocupa 2 px de pantalla (aspecto pixel art)
-  const O3 = { timer: null, raf: 0, renderer: null, zoom: 7, quitar: [] };
+  const O3 = { timer: null, raf: 0, renderer: null, zoom: 7, quitar: [], ambiente: localStorage.getItem('vh_oficina_ambiente') === 'trabajo' ? 'trabajo' : 'relax' };
 
   const ESTADO_TXT = { trabajando: ['TRABAJANDO', 'verde'], al_dia: ['AL DÍA', 'verde'], libre: ['LIBRE', 'verde'],
     con_pendientes: ['CON PENDIENTES', 'azul'], en_espera: ['EN ESPERA', 'gris'], con_error: ['CON ERROR', 'rojo'],
     en_pausa: ['EN PAUSA', 'morado'] };
-  const ACT_TXT = { pausa: ['PAUSA ACTIVA', 'naranja'], cafe: ['TOMANDO CAFÉ', 'amarillo'], agua: ['TOMANDO AGUA', 'celeste'],
-    reunion: ['REUNIÓN', 'amarillo'], pizarra: ['EN LA PIZARRA', 'amarillo'], pasear: ['ESTIRANDO LAS PIERNAS', 'gris'] };
+  const ICONO_ACT = { pausa: '🤸', cafe: '☕', agua: '💧', reunion: '👥', pizarra: '📝', pasear: '🚶' };
+  const STOP = ['de', 'del', 'la', 'el', 'y', 'los', 'las', 'agente', 'agentes'];
+  /** «Agente auditor» → AU, «Jefe de Marketing IA» → JMI, «Rodrigo» → RO. */
+  function iniciales(nombre) {
+    const ps = String(nombre).split(' ').filter(w => w && STOP.indexOf(w.toLowerCase()) < 0);
+    if (!ps.length) return '?';
+    if (ps.length === 1) return ps[0].slice(0, 2).toUpperCase();
+    return ps.slice(0, 3).map(w => w[0]).join('').toUpperCase();
+  }
 
   function cargarThree() {
     if (!document.getElementById('o3Fuente')) {
@@ -44,7 +51,7 @@
         <div class="o3-caja" id="o3">
           <div class="o3-barra">
             <span><b>Oficina de marketing</b> · <span id="o3Hora">${esc(diaSemana(d.hoy))} ${esc(fmtFecha(d.hoy))} · ${esc(d.ahora)}</span></span>
-            <span><button class="btn mini" id="o3Pausa">🤸 Pausa activa grupal</button> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Centrar">◎ Centrar</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
+            <span><span class="o3-modo"><button class="btn mini" data-amb="trabajo" title="Todos se quedan en su escritorio">💼 Todos a trabajar</button><button class="btn mini" data-amb="relax" title="Cada uno trabaja, camina y se da sus pausas">🌴 Relax</button></span> <button class="btn mini" id="o3Pausa">🤸 Pausa activa grupal</button> <button class="btn mini primario" id="o3Chat">💬 Hablar con el Jefe IA</button> <button class="btn mini" id="o3Centrar">◎ Centrar</button> <button class="btn mini" id="o3Lista">Vista de lista</button> <button class="btn mini" id="o3Pantalla">⛶ Pantalla completa</button></span>
           </div>
           <div class="o3-lienzo" id="o3Lienzo" tabindex="0"></div>
           <div class="o3-etqs" id="o3Etqs"></div>
@@ -691,6 +698,9 @@
     if (jefeD) crear(Object.assign({}, jefeD, { tipo: 'agente' }), { agente: true, casa: P.escJefe, rol: 'jefe' });
     equipoD.forEach((p, i) => { if (p !== jugadorInfo) crear(Object.assign({}, p, { tipo: 'persona' }), { casa: P.escritorios.equipo[i].lugar }); else jugadorInfo.casa = P.escritorios.equipo[i].lugar; });
     agentesD.forEach((a, i) => crear(Object.assign({}, a, { tipo: 'agente' }), { agente: true, casa: P.escritorios.agentes[i].lugar }));
+    // iniciales (si dos coinciden, se usan las tres primeras letras del nombre)
+    pjs.forEach(c => { c.ini = iniciales(c.info.nombre || c.info.id); });
+    pjs.forEach(c => { if (pjs.some(o => o !== c && o.ini === c.ini)) c.ini = String(c.info.nombre || '').split(' ').filter(w => STOP.indexOf(w.toLowerCase()) < 0)[0].slice(0, 3).toUpperCase(); });
     // pantallas que muestran código moviéndose cuando su dueño trabaja
     pjs.forEach(c => { const e = [...P.escritorios.equipo, ...P.escritorios.agentes].find(x => x.lugar === c.casa); c.pantallas = e ? e.pantallas : []; });
 
@@ -723,6 +733,10 @@
     };
     const decidir = c => {
       if (O3.grupal && O3.grupal.hasta > reloj && c.rol !== 'jefe') return unirsePausa(c);
+      if (O3.ambiente === 'trabajo' && c.casa) {   // «Todos a trabajar»: nadie se levanta del escritorio
+        if (c.act && c.act.lugar === c.casa && c.act.fase === 'hacer') { c.act.hasta = reloj + azar(60, 120); c.anim = 'escribir'; return; }
+        if (ir(c, c.casa, 'escritorio', azar(60, 120))) return;
+      }
       const enEscritorio = c.act && c.act.tipo === 'escritorio';
       const e = c.info.estado;
       const pTrabajo = c.rol === 'jefe' ? 0.7 : c.rol === 'jeff' ? 0.65 : e === 'trabajando' ? 0.62 : e === 'con_pendientes' ? 0.55 : e === 'en_pausa' ? 0.25 : 0.4;
@@ -768,6 +782,20 @@
       pjs.filter(c => !c.jugador && c.rol !== 'jefe').forEach((c, i) => { setTimeout(() => { if (O3.grupal) { soltar(c); unirsePausa(c); } }, i * 250); });
     };
     $('#o3Pausa').onclick = () => O3.pausaGrupal(60);
+    const ponerAmbiente = amb => {
+      O3.ambiente = amb;
+      localStorage.setItem('vh_oficina_ambiente', amb);
+      document.querySelectorAll('[data-amb]').forEach(b => b.classList.toggle('activo', b.dataset.amb === amb));
+      pjs.filter(c => !c.jugador).forEach((c, i) => {
+        if (amb === 'trabajo') {
+          if (O3.grupal) return;
+          if (!(c.act && c.act.lugar === c.casa)) setTimeout(() => { if (O3.ambiente === 'trabajo' && !O3.grupal) { soltar(c); decidir(c); } }, i * 150);
+          else if (c.act.fase === 'hacer') { c.act.hasta = reloj + azar(60, 120); c.anim = 'escribir'; }
+        } else if (c.act && c.act.fase === 'hacer') c.act.hasta = Math.min(c.act.hasta, reloj + azar(1, 15));
+      });
+    };
+    document.querySelectorAll('[data-amb]').forEach(b => { b.onclick = () => ponerAmbiente(b.dataset.amb); });
+    ponerAmbiente(O3.ambiente);
 
     /* --- cámara isométrica que sigue a tu personaje --- */
     const camara = new THREE.OrthographicCamera(-10, 10, 10, -10, 0.1, 300);
@@ -857,7 +885,9 @@
         <div><span>TRABAJANDO:</span><b>${trabajando}</b></div>
         <div><span>TAREAS ABIERTAS:</span><b>${dd.personas.reduce((a, p) => a + (Number(p.abiertas) || 0), 0)}</b></div>
         <div><span>APROBACIONES:</span><b class="${dd.aprobaciones.length ? 'rojo' : ''}">${dd.aprobaciones.length}</b></div>
-        <div><span>ESTADO:</span><b class="${error ? 'rojo' : 'verde'}">${error ? 'CON ERROR' : 'OPERATIVO'}</b></div>`;
+        <div><span>ESTADO:</span><b class="${error ? 'rojo' : 'verde'}">${error ? 'CON ERROR' : 'OPERATIVO'}</b></div>
+        <div class="o3-ley"><span><i class="verde"></i>trabajando / al día</span><span><i class="azul"></i>pendientes</span><span><i class="gris"></i>en espera</span><span><i class="morado"></i>en pausa</span><span><i class="rojo"></i>error</span></div>
+        <div class="o3-ley">🤸 pausa activa · ☕💧 café/agua · 👥 reunión · 📝 pizarra · 🚶 paseo · clic = ficha completa</div>`;
       const msgs = (dd.feed || []).slice(0, 3).reverse();
       $('#o3Feed').innerHTML = `<div class="o3-vt"><span>JEFE IA · ACTIVIDAD</span><span>_ □ ×</span></div>
         <div class="o3-vc">${msgs.length ? msgs.map(m => `<p><b>${esc(m.autor || m.agente)}:</b> ${esc(String(m.titulo || '').slice(0, 90))}</p>`).join('') : '<p>Sin actividad todavía.</p>'}</div>
@@ -932,22 +962,23 @@
         }
       } else if (reloj >= a.hasta) {
         decidir(c);
-      } else if (a.tipo === 'escritorio' && c.anim === 'escribir' && c.info.estado !== 'trabajando' && !c.esAgente && Math.random() < dt * 0.15) {
+      } else if (a.tipo === 'escritorio' && c.anim === 'escribir' && O3.ambiente !== 'trabajo' && c.info.estado !== 'trabajando' && !c.esAgente && Math.random() < dt * 0.15) {
         c.anim = 'sentado';
       } else if (a.tipo === 'escritorio' && c.anim === 'sentado' && Math.random() < dt * 0.25) {
         c.anim = 'escribir';
       }
     };
+    // Etiqueta corta: iniciales con un punto del color del estado y un ícono si está en una actividad.
+    // La información completa sale al hacer clic (ficha).
     const etqPj = c => {
       let est = ESTADO_TXT[c.info.estado] || ['', 'gris'];
-      if (c.rol === 'jefe' && d.aprobaciones && d.aprobaciones.length) est = ['ESPERANDO APROBACIÓN', 'alerta'];
+      let alerta = c.rol === 'jefe' && d.aprobaciones && d.aprobaciones.length;
       const a = c.act;
-      if (!c.jugador && a && ACT_TXT[a.tipo] && (a.fase === 'hacer' || a.tipo === 'pausa' && O3.grupal)) est = ACT_TXT[a.tipo];
-      if (c.jugador && c.anim === 'estirar') est = ACT_TXT.pausa;
-      const nombre = c.jugador ? 'TÚ · ' + String(c.info.nombre || '').split(' ')[0].toUpperCase()
-        : c.esAgente ? String(c.info.nombre || '').toUpperCase() : String(c.info.nombre || '').split(' ')[0].toUpperCase();
-      if (c.anim === 'caminar' || (O3.grupal && a && a.tipo === 'pausa' && !c.jugador)) return `<span class="n">${esc(nombre)}</span>`;   // caminando o en la pausa grupal: solo el nombre (menos carteles)
-      return `<span class="n">${esc(nombre)}</span>${est[0] ? `<span class="e ${est[1]}">${esc(est[0])}</span>` : ''}`;
+      let ico = '';
+      if (!c.jugador && a && ICONO_ACT[a.tipo] && (a.fase === 'hacer' || a.tipo === 'pausa' && O3.grupal)) ico = ICONO_ACT[a.tipo];
+      if (c.jugador && c.anim === 'estirar') ico = ICONO_ACT.pausa;
+      const ini = c.jugador ? 'TÚ' : c.ini;
+      return `<span class="n${c.jugador ? '' : ' ' + est[1]}${alerta ? ' alerta' : ''}">${c.jugador ? '' : '<i></i>'}${ico ? ico + ' ' : ''}${esc(ini)}${alerta ? ' !' : ''}</span>`;
     };
     const proyectar = (el, pos, w, h) => {
       v3.copy(pos).project(camara);
@@ -1010,7 +1041,7 @@
     // Pausa activa grupal automática a las 11:00 y a las 16:00 (hora del equipo)
     O3.horaPausa = setInterval(() => {
       const hm = new Date().toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Lima' });
-      if ((hm === '11:00' || hm === '16:00') && O3.ultimaPausa !== hm && !O3.grupal) { O3.ultimaPausa = hm; O3.pausaGrupal(90); }
+      if ((hm === '11:00' || hm === '16:00') && O3.ultimaPausa !== hm && !O3.grupal && O3.ambiente !== 'trabajo') { O3.ultimaPausa = hm; O3.pausaGrupal(90); }
     }, 20000);
 
     // Cada minuto trae los datos en segundo plano: actualiza estados sin rearmar la escena.
